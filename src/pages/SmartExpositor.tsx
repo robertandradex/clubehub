@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from '@tanstack/react-router';
 import { Star, CheckCircle2, Plus, ShoppingBag, X, QrCode } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
