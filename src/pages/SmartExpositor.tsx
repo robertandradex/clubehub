@@ -41,7 +41,7 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
         </div>
 
         {step === 'summary' && (
-          <>
+          <div className="flex flex-col">
             <div className="space-y-4 mb-8">
               {items.map((item) => (
                 <div key={item.id} className="flex justify-between items-center">
@@ -67,7 +67,8 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
               >
                 Pagar com PIX
               </button>
-            </>
+            </div>
+          </div>
         )}
 
         {step === 'pix' && (
