@@ -130,7 +130,9 @@ const SmartExpositorPage = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
+        setError(null);
         
+        console.log('Buscando expositor para o device_id:', expId);
         // 1. BUSCAR A MÁQUINA
         const { data: expositorData, error: expositorError } = await supabase
           .from('expositores')
@@ -138,23 +140,34 @@ const SmartExpositorPage = () => {
           .eq('device_id', expId)
           .single();
 
-        if (expositorError) throw expositorError;
+        if (expositorError) {
+          console.error('Erro ao buscar expositor:', expositorError);
+          throw new Error(`Expositor não encontrado: ${expositorError.message}`);
+        }
+        
+        console.log('Expositor encontrado:', expositorData);
         setExpositor(expositorData);
 
         // 2. BUSCAR OS PRODUTOS
         if (expositorData) {
+          console.log('Buscando produtos para o expositor_id:', expositorData.id);
           const { data: productsData, error: productsError } = await supabase
             .from('produtos')
             .select('*')
             .eq('expositor_id', expositorData.id)
             .order('name');
 
-          if (productsError) throw productsError;
+          if (productsError) {
+            console.error('Erro ao buscar produtos:', productsError);
+            throw productsError;
+          }
+          
+          console.log('Produtos encontrados:', productsData);
           setProducts(productsData || []);
         }
       } catch (err: any) {
-        console.error('Erro ao buscar dados:', err);
-        setError(err.message);
+        console.error('Erro fatal no fetch:', err);
+        setError(err.message || 'Ocorreu um erro ao carregar os dados.');
       } finally {
         setLoading(false);
       }
@@ -203,7 +216,15 @@ const SmartExpositorPage = () => {
               <SkeletonCard key={i} />
             ))}
           </div>
-        ) : products.length > 0 ? (
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6">
+            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-4">
+              <X className="text-red-500" size={32} />
+            </div>
+            <h3 className="text-gray-900 font-bold mb-2">Erro ao carregar</h3>
+            <p className="text-red-500 text-sm">{error}</p>
+          </div>
+        ) : products?.length > 0 ? (
           <div className="grid grid-cols-2 gap-4">
             {products.map((product) => (
               <motion.div
