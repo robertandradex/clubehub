@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import AdminPanel from "../pages/Admin";
 
 export const Route = createFileRoute("/admin")({
-  component: () => <div className="p-10 text-center text-gray-400">Página Admin (Vazia)</div>,
+  component: AdminPanel,
 });
