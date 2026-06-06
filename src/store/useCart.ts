@@ -2,9 +2,9 @@ import { create } from 'zustand';
 
 export interface Product {
   id: string;
-  name: string;
-  price: number;
-  image: string;
+  nome: string;
+  preco: number;
+  imagem_url: string;
 }
 
 interface CartItem extends Product {
@@ -52,5 +52,5 @@ export const useCart = create<CartStore>((set, get) => ({
   },
   clearCart: () => set({ items: [] }),
   totalItems: () => get().items.reduce((acc, item) => acc + item.quantity, 0),
-  totalPrice: () => get().items.reduce((acc, item) => acc + item.price * item.quantity, 0),
+  totalPrice: () => get().items.reduce((acc, item) => acc + (Number(item.preco) || 0) * item.quantity, 0),
 }));
