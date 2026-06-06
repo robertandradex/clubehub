@@ -143,7 +143,7 @@ const SmartExpositorPage = () => {
         {MOCK_PRODUCTS.map((product) => (
           <motion.div
             key={product.id}
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col"
           >
