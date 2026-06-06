@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { Star, CheckCircle2, Plus, ShoppingBag, X, QrCode } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -115,6 +115,13 @@ const SmartExpositorPage = () => {
   const { expId } = useParams({ from: '/e/$expId' });
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) return null;
 
   return (
     <div className="min-h-screen bg-white pb-24">
