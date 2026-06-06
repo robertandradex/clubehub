@@ -10,6 +10,7 @@ import {
   Calendar,
   DollarSign
 } from 'lucide-react';
+import InventoryModule from '@/components/admin/InventoryModule';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -245,6 +246,8 @@ const AdminPanel = () => {
               </div>
             </div>
           </div>
+        ) : activeTab === 'Estoque' ? (
+          <InventoryModule />
         ) : (
           <div className="flex flex-col items-center justify-center h-[50vh] text-slate-500 border-2 border-dashed border-slate-800 rounded-3xl">
             <Package className="w-16 h-16 mb-4 opacity-20" />
