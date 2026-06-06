@@ -53,10 +53,10 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
                 <div key={item.id} className="flex justify-between items-center">
                   <div className="flex items-center gap-3">
                     <span style={{ color: '#EA1D2C' }} className="font-bold">{item.quantity}x</span>
-                    <span className="text-gray-700">{item.name}</span>
+                    <span className="text-gray-700">{item.nome}</span>
                   </div>
                   <span className="text-gray-900 font-medium">
-                    R$ {(item.price * item.quantity).toFixed(2)}
+                    R$ {(item.preco * item.quantity).toFixed(2)}
                   </span>
                 </div>
               ))}
@@ -155,7 +155,7 @@ const SmartExpositorPage = () => {
             .from('produtos')
             .select('*')
             .eq('expositor_id', expositorData.id)
-            .order('name');
+            .order('nome');
 
           if (productsError) {
             console.error('Erro ao buscar produtos:', productsError);
@@ -234,11 +234,11 @@ const SmartExpositorPage = () => {
                 className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col"
               >
                 <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-50">
-                  <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                  <img src={product.imagem_url} alt={product.nome} className="w-full h-full object-cover" />
                 </div>
-                <h3 className="text-sm font-medium text-gray-700 mb-1 line-clamp-1">{product.name}</h3>
+                <h3 className="text-sm font-medium text-gray-700 mb-1 line-clamp-1">{product.nome}</h3>
                 <div className="mt-auto flex justify-between items-center">
-                  <span className="text-sm font-bold text-gray-900">R$ {product.price.toFixed(2)}</span>
+                  <span className="text-sm font-bold text-gray-900">R$ {Number(product.preco).toFixed(2)}</span>
                   <button
                     onClick={() => addItem(product)}
                     className="w-8 h-8 bg-[#EA1D2C] text-white rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
