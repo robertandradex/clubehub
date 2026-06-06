@@ -16,7 +16,7 @@ interface Produto {
   id: string;
   nome: string;
   preco: number;
-  estoque: number;
+  quantidade_estoque: number;
   imagem_url: string;
   expositor_id: string;
   expositores?: {
@@ -40,7 +40,7 @@ const InventoryModule = () => {
   const [formData, setFormData] = useState({
     nome: '',
     preco: '',
-    estoque: '',
+    quantidade_estoque: '',
     imagem_url: '',
     expositor_id: ''
   });
@@ -87,7 +87,7 @@ const InventoryModule = () => {
       setFormData({
         nome: product.nome,
         preco: product.preco.toString(),
-        estoque: product.estoque.toString(),
+        quantidade_estoque: product.quantidade_estoque.toString(),
         imagem_url: product.imagem_url,
         expositor_id: product.expositor_id
       });
@@ -96,7 +96,7 @@ const InventoryModule = () => {
       setFormData({
         nome: '',
         preco: '',
-        estoque: '',
+        quantidade_estoque: '',
         imagem_url: '',
         expositor_id: expositores.length > 0 ? expositores[0].id : ''
       });
@@ -110,7 +110,7 @@ const InventoryModule = () => {
       const payload = {
         nome: formData.nome,
         preco: parseFloat(formData.preco),
-        estoque: parseInt(formData.estoque),
+        quantidade_estoque: parseInt(formData.quantidade_estoque),
         imagem_url: formData.imagem_url,
         expositor_id: formData.expositor_id
       };
@@ -222,9 +222,9 @@ const InventoryModule = () => {
                       <div className="flex items-center gap-2">
                         <span className={cn(
                           "w-2 h-2 rounded-full",
-                          produto.estoque > 5 ? "bg-emerald-500" : produto.estoque > 0 ? "bg-amber-500" : "bg-red-500"
+                          produto.quantidade_estoque > 5 ? "bg-emerald-500" : produto.quantidade_estoque > 0 ? "bg-amber-500" : "bg-red-500"
                         )} />
-                        {produto.estoque} unidades
+                        {produto.quantidade_estoque} unidades
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -307,8 +307,8 @@ const InventoryModule = () => {
                   <input 
                     required
                     type="number"
-                    value={formData.estoque}
-                    onChange={(e) => setFormData({...formData, estoque: e.target.value})}
+                    value={formData.quantidade_estoque}
+                    onChange={(e) => setFormData({...formData, quantidade_estoque: e.target.value})}
                     placeholder="0"
                     className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
                   />
