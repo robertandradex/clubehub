@@ -4,17 +4,21 @@ import { Star, CheckCircle2, Plus, ShoppingBag, X, QrCode } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/lib/supabase';
 
 const IFOOD_RED = "#EA1D2C";
 
-const MOCK_PRODUCTS: Product[] = [
-  { id: '1', name: 'Coca-Cola 350ml', price: 5.50, image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400&q=80' },
-  { id: '2', name: 'Red Bull 250ml', price: 12.00, image: 'https://images.unsplash.com/photo-1622543925917-763c34d1538c?w=400&q=80' },
-  { id: '3', name: 'Batata Pringles', price: 15.90, image: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?w=400&q=80' },
-  { id: '4', name: 'Chocolate Milka', price: 18.50, image: 'https://images.unsplash.com/photo-1548907040-4baa42d10919?w=400&q=80' },
-  { id: '5', name: 'Água Mineral 500ml', price: 3.00, image: 'https://images.unsplash.com/photo-1523362628745-0c100150b504?w=400&q=80' },
-  { id: '6', name: 'Cerveja Heineken', price: 8.50, image: 'https://images.unsplash.com/photo-1618885472179-5e474019f2a9?w=400&q=80' },
-];
+const SkeletonCard = () => (
+  <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col animate-pulse">
+    <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-200" />
+    <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
+    <div className="mt-auto flex justify-between items-center">
+      <div className="h-4 bg-gray-200 rounded w-1/4" />
+      <div className="w-8 h-8 bg-gray-200 rounded-full" />
+    </div>
+  </div>
+);
+
 
 const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) => {
   const { items, totalPrice, clearCart } = useCart();
@@ -117,6 +121,31 @@ const SmartExpositorPage = () => {
   const { expId } = useParams({ from: '/e/$expId' });
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        setLoading(true);
+        const { data, error: supabaseError } = await supabase
+          .from('produtos')
+          .select('*')
+          .order('name');
+
+        if (supabaseError) throw supabaseError;
+        setProducts(data || []);
+      } catch (err: any) {
+        console.error('Erro ao buscar produtos:', err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProducts();
+  }, []);
 
   return (
     <div className="min-h-screen bg-white pb-24">
@@ -149,29 +178,46 @@ const SmartExpositorPage = () => {
       </header>
 
       {/* Grid de Produtos */}
-      <main className="p-4 grid grid-cols-2 gap-4">
-        {MOCK_PRODUCTS.map((product) => (
-          <motion.div
-            key={product.id}
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col"
-          >
-            <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-50">
-              <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
-            </div>
-            <h3 className="text-sm font-medium text-gray-700 mb-1 line-clamp-1">{product.name}</h3>
-            <div className="mt-auto flex justify-between items-center">
-              <span className="text-sm font-bold text-gray-900">R$ {product.price.toFixed(2)}</span>
-              <button
-                onClick={() => addItem(product)}
-                className="w-8 h-8 bg-[#EA1D2C] text-white rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
+      <main className="p-4">
+        {loading ? (
+          <div className="grid grid-cols-2 gap-4">
+            {[...Array(6)].map((_, i) => (
+              <SkeletonCard key={i} />
+            ))}
+          </div>
+        ) : products.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4">
+            {products.map((product) => (
+              <motion.div
+                key={product.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col"
               >
-                <Plus size={18} />
-              </button>
+                <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-50">
+                  <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                </div>
+                <h3 className="text-sm font-medium text-gray-700 mb-1 line-clamp-1">{product.name}</h3>
+                <div className="mt-auto flex justify-between items-center">
+                  <span className="text-sm font-bold text-gray-900">R$ {product.price.toFixed(2)}</span>
+                  <button
+                    onClick={() => addItem(product)}
+                    className="w-8 h-8 bg-[#EA1D2C] text-white rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6">
+            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
+              <ShoppingBag className="text-gray-300" size={32} />
             </div>
-          </motion.div>
-        ))}
+            <p className="text-gray-500 font-medium">Nenhum produto disponível no momento.</p>
+          </div>
+        )}
       </main>
 
       {/* Floating Cart Bar */}
