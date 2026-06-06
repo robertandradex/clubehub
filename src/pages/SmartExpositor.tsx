@@ -112,7 +112,7 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
 };
 
 const SmartExpositorPage = () => {
-  const { expId } = useParams();
+  const { expId } = useParams({ from: '/e/$expId' });
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
