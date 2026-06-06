@@ -20,9 +20,60 @@ const SkeletonCard = () => (
 );
 
 
-const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) => {
+const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onClose: () => void, expositorId: string | undefined }) => {
   const { items, totalPrice, clearCart } = useCart();
   const [step, setStep] = useState<'summary' | 'pix' | 'success'>('summary');
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const handleSimulatePayment = async () => {
+    if (!expositorId || items.length === 0) return;
+
+    try {
+      setIsProcessing(true);
+
+      // 1. Preparar os registros para inserção
+      // Para CADA unidade de produto, criamos um registro separado
+      const salesToInsert: any[] = [];
+      items.forEach(item => {
+        for (let i = 0; i < item.quantity; i++) {
+          salesToInsert.push({
+            expositor_id: expositorId,
+            produto_id: item.id,
+            valor: item.preco,
+            status_pagamento: 'pendente'
+          });
+        }
+      });
+
+      // REGISTRO NA TABELA VENDAS (INSERT)
+      const { data: insertedData, error: insertError } = await supabase
+        .from('vendas')
+        .insert(salesToInsert)
+        .select();
+
+      if (insertError) throw insertError;
+
+      // 2. SIMULAÇÃO DO WEBHOOK (UPDATE para 'pago')
+      if (insertedData && insertedData.length > 0) {
+        const idsToUpdate = insertedData.map(sale => sale.id);
+        
+        const { error: updateError } = await supabase
+          .from('vendas')
+          .update({ status_pagamento: 'pago' })
+          .in('id', idsToUpdate);
+
+        if (updateError) throw updateError;
+      }
+
+      // 3. UX DE SUCESSO
+      setStep('success');
+    } catch (error: any) {
+      console.error('Erro ao processar venda:', error);
+      alert(`Erro ao processar pagamento: ${error.message}`);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -86,10 +137,21 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
               Escaneie o código acima para pagar
             </p>
             <button
-              onClick={() => setStep('success')}
-              className="w-full border-2 border-[#EA1D2C] text-[#EA1D2C] py-4 rounded-xl font-bold text-lg active:scale-95 transition-transform"
+              onClick={handleSimulatePayment}
+              disabled={isProcessing}
+              className={cn(
+                "w-full py-4 rounded-xl font-bold text-lg active:scale-95 transition-all flex items-center justify-center",
+                isProcessing 
+                  ? "bg-gray-100 text-gray-400 cursor-not-allowed" 
+                  : "border-2 border-[#EA1D2C] text-[#EA1D2C]"
+              )}
             >
-              Simular Pagamento Aprovado
+              {isProcessing ? (
+                <div className="flex items-center gap-2">
+                  <div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+                  Processando...
+                </div>
+              ) : "Simular Pagamento Aprovado"}
             </button>
           </div>
         )}
@@ -294,7 +356,11 @@ const SmartExpositorPage = () => {
               onClick={() => setIsCheckoutOpen(false)}
               className="fixed inset-0 bg-black/40 z-50"
             />
-            <CheckoutModal isOpen={isCheckoutOpen} onClose={() => setIsCheckoutOpen(false)} />
+            <CheckoutModal 
+              isOpen={isCheckoutOpen} 
+              onClose={() => setIsCheckoutOpen(false)} 
+              expositorId={expositor?.id}
+            />
           </>
         )}
       </AnimatePresence>
