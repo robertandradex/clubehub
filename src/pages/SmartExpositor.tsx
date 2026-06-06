@@ -122,30 +122,48 @@ const SmartExpositorPage = () => {
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
+  const [expositor, setExpositor] = useState<{ id: string, nome: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    const fetchData = async () => {
       try {
         setLoading(true);
-        const { data, error: supabaseError } = await supabase
-          .from('produtos')
-          .select('*')
-          .order('name');
+        
+        // 1. BUSCAR A MÁQUINA
+        const { data: expositorData, error: expositorError } = await supabase
+          .from('expositores')
+          .select('id, nome')
+          .eq('device_id', expId)
+          .single();
 
-        if (supabaseError) throw supabaseError;
-        setProducts(data || []);
+        if (expositorError) throw expositorError;
+        setExpositor(expositorData);
+
+        // 2. BUSCAR OS PRODUTOS
+        if (expositorData) {
+          const { data: productsData, error: productsError } = await supabase
+            .from('produtos')
+            .select('*')
+            .eq('expositor_id', expositorData.id)
+            .order('name');
+
+          if (productsError) throw productsError;
+          setProducts(productsData || []);
+        }
       } catch (err: any) {
-        console.error('Erro ao buscar produtos:', err);
+        console.error('Erro ao buscar dados:', err);
         setError(err.message);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchProducts();
-  }, []);
+    if (expId) {
+      fetchData();
+    }
+  }, [expId]);
 
   return (
     <div className="min-h-screen bg-white pb-24">
