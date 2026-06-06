@@ -178,7 +178,7 @@ const SmartExpositorPage = () => {
           <div className="flex flex-col gap-1.5">
             {/* Título e ID */}
             <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-              Smart Expositor
+              {expositor?.nome || 'Smart Expositor'}
               <span className="text-sm font-normal text-gray-400">#{expId || 'exp001'}</span>
             </h1>
             
