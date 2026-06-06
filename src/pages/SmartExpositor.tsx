@@ -118,24 +118,49 @@ const SmartExpositorPage = () => {
 
   return (
     <div className="min-h-screen bg-white pb-24">
-      {/* Header */}
-      <header className="p-6 border-b border-gray-100">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 bg-red-50 rounded-xl flex items-center justify-center">
-            <ShoppingBag className="text-[#EA1D2C]" size={24} />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-gray-900">Smart Expositor - {expId || 'exp001'}</h1>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="flex items-center gap-1 text-xs font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
-                <CheckCircle2 size={12} /> Aberto
-              </span>
-              <span className="flex items-center gap-1 text-xs font-bold text-yellow-600 bg-yellow-50 px-2 py-0.5 rounded-full">
-                <Star size={12} fill="currentColor" /> 4.9
-              </span>
+      {/* Header Premium */}
+      <header className="relative">
+        {/* Banner Cover */}
+        <div 
+          className="h-32 w-full bg-gradient-to-r from-[#EA1D2C] to-[#ff4d5a]"
+          style={{ backgroundImage: `linear-gradient(45deg, ${IFOOD_RED} 0%, #ff4d5a 100%)` }}
+        />
+        
+        <div className="px-6 pb-4">
+          <div className="relative -mt-12 mb-4 flex items-end gap-4">
+            {/* Store Photo Overlapping */}
+            <div className="relative">
+              <div className="w-24 h-24 bg-white rounded-2xl p-1 shadow-lg border border-gray-100 overflow-hidden">
+                <div className="w-full h-full bg-red-50 rounded-xl flex items-center justify-center">
+                  <ShoppingBag style={{ color: IFOOD_RED }} size={36} />
+                </div>
+              </div>
+            </div>
+            
+            {/* Status Tags beside photo */}
+            <div className="flex flex-col gap-2 pb-1">
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1 text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-100">
+                  <CheckCircle2 size={10} /> Aberto
+                </span>
+                <span className="flex items-center gap-1 text-[10px] font-bold text-yellow-600 bg-yellow-50 px-2 py-0.5 rounded-full border border-yellow-100">
+                  <Star size={10} fill="currentColor" /> 4.9
+                </span>
+              </div>
             </div>
           </div>
+
+          {/* Title and ID */}
+          <div>
+            <h1 className="text-xl font-extrabold text-gray-900 tracking-tight">
+              Smart Expositor
+              <span className="ml-2 font-normal text-gray-400 text-sm">#{expId || 'exp001'}</span>
+            </h1>
+          </div>
         </div>
+        
+        {/* Bottom Border */}
+        <div className="h-px bg-gray-100 mx-6 mt-2" />
       </header>
 
       {/* Grid de Produtos */}
