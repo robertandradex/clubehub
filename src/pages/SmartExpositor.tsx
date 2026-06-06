@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
 import { cn } from '@/lib/utils';
 
+const IFOOD_RED = "#EA1D2C";
+
 const MOCK_PRODUCTS: Product[] = [
   { id: '1', name: 'Coca-Cola 350ml', price: 5.50, image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=400&q=80' },
   { id: '2', name: 'Red Bull 250ml', price: 12.00, image: 'https://images.unsplash.com/photo-1622543925917-763c34d1538c?w=400&q=80' },
