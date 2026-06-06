@@ -46,7 +46,7 @@ const CheckoutModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => vo
               {items.map((item) => (
                 <div key={item.id} className="flex justify-between items-center">
                   <div className="flex items-center gap-3">
-                    <span className="text-red-600 font-bold">{item.quantity}x</span>
+                    <span style={{ color: '#EA1D2C' }} className="font-bold">{item.quantity}x</span>
                     <span className="text-gray-700">{item.name}</span>
                   </div>
                   <span className="text-gray-900 font-medium">
