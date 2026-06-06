@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useNavigate } from '@tanstack/react-router';
 import { 
   LayoutDashboard, 
   Package, 
@@ -8,12 +9,14 @@ import {
   ShoppingCart, 
   Monitor,
   Calendar,
-  DollarSign
+  DollarSign,
+  LogOut
 } from 'lucide-react';
 import InventoryModule from '@/components/admin/InventoryModule';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { toast } from 'sonner';
 
 interface DashboardStats {
   faturamentoTotal: number;
@@ -37,6 +40,17 @@ const AdminPanel = () => {
   });
   const [lastSales, setLastSales] = useState<Venda[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+      toast.success('Até logo!');
+      navigate({ to: '/login' });
+    } catch (error: any) {
+      toast.error('Erro ao sair: ' + error.message);
+    }
+  };
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -122,7 +136,7 @@ const AdminPanel = () => {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-700">
+        <div className="p-4 border-t border-slate-700 space-y-4">
           <div className="flex items-center gap-3 px-2">
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600" />
             <div className="flex-1 overflow-hidden">
@@ -130,6 +144,14 @@ const AdminPanel = () => {
               <p className="text-xs text-slate-500 truncate">admin@smart.com</p>
             </div>
           </div>
+          
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all duration-200"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="text-sm font-medium">Sair do Painel</span>
+          </button>
         </div>
       </aside>
 
