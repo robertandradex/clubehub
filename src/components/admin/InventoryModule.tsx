@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useAdminStore } from '@/store/useAdminStore';
 
 interface Produto {
   id: string;
@@ -34,6 +35,10 @@ const InventoryModule = () => {
   const [expositores, setExpositores] = useState<Expositor[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const selectedExpositorId = useAdminStore((s) => s.selectedExpositorId);
+  const userRole = useAdminStore((s) => s.userRole);
+  const userExpositorId = useAdminStore((s) => s.userExpositorId);
+  const isRestrictedAdmin = userRole === 'admin';
   const [editingProduct, setEditingProduct] = useState<Produto | null>(null);
   
   // Form state
@@ -48,10 +53,16 @@ const InventoryModule = () => {
   const fetchInventory = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      let query = supabase
         .from('produtos')
         .select('*, expositores(nome)')
         .order('nome');
+
+      if (selectedExpositorId) {
+        query = query.eq('expositor_id', selectedExpositorId);
+      }
+
+      const { data, error } = await query;
       
       if (error) throw error;
       setProdutos(data || []);
@@ -79,7 +90,7 @@ const InventoryModule = () => {
   useEffect(() => {
     fetchInventory();
     fetchExpositores();
-  }, []);
+  }, [selectedExpositorId]);
 
   const handleOpenModal = (product: Produto | null = null) => {
     if (product) {
@@ -98,7 +109,9 @@ const InventoryModule = () => {
         preco: '',
         quantidade_estoque: '',
         imagem_url: '',
-        expositor_id: expositores.length > 0 ? expositores[0].id : ''
+        expositor_id: isRestrictedAdmin && userExpositorId
+          ? userExpositorId
+          : selectedExpositorId || (expositores.length > 0 ? expositores[0].id : '')
       });
     }
     setIsModalOpen(true);
@@ -112,7 +125,8 @@ const InventoryModule = () => {
         preco: parseFloat(formData.preco),
         quantidade_estoque: parseInt(formData.quantidade_estoque),
         imagem_url: formData.imagem_url,
-        expositor_id: formData.expositor_id
+        // 🔒 Admin (franqueado): always force their own expositor_id
+        expositor_id: isRestrictedAdmin && userExpositorId ? userExpositorId : formData.expositor_id
       };
 
       if (editingProduct) {
@@ -327,6 +341,8 @@ const InventoryModule = () => {
                 />
               </div>
 
+              {/* Expositor / Máquina — hidden for admin franqueados (auto-forced) */}
+              {!isRestrictedAdmin && (
               <div>
                 <label className="block text-sm font-medium text-slate-400 mb-1">Expositor / Máquina</label>
                 <select 
@@ -341,6 +357,7 @@ const InventoryModule = () => {
                   ))}
                 </select>
               </div>
+              )}
 
               <div className="pt-4 flex gap-3">
                 <button 
