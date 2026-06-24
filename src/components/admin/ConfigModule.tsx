@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useAdminStore } from '@/store/useAdminStore';
 import QRCode from 'react-qr-code';
+import { printQRCodePDV } from '@/lib/qrPrint';
 
 interface ExpositorConfig {
   id?: string;
@@ -302,26 +303,7 @@ const ConfigModule = () => {
     if (!qrRef.current || !currentExpositor) return;
     const svg = qrRef.current.querySelector('svg');
     if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>QR Code - ${currentExpositor.nome}</title>
-          <style>
-            body { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; margin:0; font-family:sans-serif; }
-            h2 { margin-top:16px; font-size:20px; color:#111827; }
-          </style>
-        </head>
-        <body>
-          ${svgData}
-          <h2>${currentExpositor.nome}</h2>
-          <script>window.onload=()=>{window.print();window.close()}<\/script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    printQRCodePDV(svg, { nome: currentExpositor.nome, device_id: currentExpositor.device_id });
   };
 
   // ── Helpers ────────────────────────────────────────────

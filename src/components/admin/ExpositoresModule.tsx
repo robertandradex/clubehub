@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useAdminStore } from '@/store/useAdminStore';
 import QRCode from 'react-qr-code';
+import { printQRCodePDV } from '@/lib/qrPrint';
 
 interface ExpositorRow {
   id: string;
@@ -192,30 +193,7 @@ const ExpositoresModule = () => {
     if (!qrRef.current || !qrExpositor) return;
     const svg = qrRef.current.querySelector('svg');
     if (!svg) return;
-
-    const svgData = new XMLSerializer().serializeToString(svg);
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>QR Code - ${qrExpositor.nome}</title>
-          <style>
-            body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; font-family: sans-serif; }
-            h2 { margin-top: 16px; font-size: 20px; color: #111827; }
-            p { color: #6b7280; font-size: 13px; margin: 4px 0; }
-          </style>
-        </head>
-        <body>
-          ${svgData}
-          <h2>${qrExpositor.nome}</h2>
-          <p>${qrExpositor.localizacao || ''}</p>
-          <script>window.onload = () => { window.print(); window.close(); }<\/script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    printQRCodePDV(svg, { nome: qrExpositor.nome, device_id: qrExpositor.device_id });
   };
 
   // ── Helper: update a single form field ─────────────────
