@@ -1,11 +1,6 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import LandingPage from "@/pages/LandingPage";
 
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
-    throw redirect({
-      to: "/e/$expId",
-      params: { expId: "exp001" },
-    });
-  },
+  component: LandingPage,
 });
-
