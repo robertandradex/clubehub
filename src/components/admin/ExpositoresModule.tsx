@@ -228,7 +228,7 @@ const ExpositoresModule = () => {
     'w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all';
 
   const qrUrl = qrExpositor
-    ? `${window.location.origin}/e/${qrExpositor.id}`
+    ? `${window.location.origin}/e/${qrExpositor.device_id}`
     : '';
 
   return (

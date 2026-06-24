@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 interface Expositor {
   id: string;
   nome: string;
+  device_id: string;
 }
 
 type UserRole = 'superadmin' | 'admin' | 'cliente' | string | null;
@@ -40,7 +41,7 @@ export const useAdminStore = create<AdminStore>((set) => ({
     try {
       const { data, error } = await supabase
         .from('expositores')
-        .select('id, nome')
+        .select('id, nome, device_id')
         .order('nome');
 
       if (error) throw error;
