@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   Plus,
@@ -10,10 +10,14 @@ import {
   WifiOff,
   MapPin,
   UserRound,
+  QrCode,
+  Download,
+  Printer,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useAdminStore } from '@/store/useAdminStore';
+import QRCode from 'react-qr-code';
 
 interface ExpositorRow {
   id: string;
@@ -50,6 +54,8 @@ const ExpositoresModule = () => {
   const [saving, setSaving] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingExpositor, setEditingExpositor] = useState<ExpositorRow | null>(null);
+  const [qrExpositor, setQrExpositor] = useState<ExpositorRow | null>(null);
+  const qrRef = useRef<HTMLDivElement>(null);
   const refreshExpositores = useAdminStore((s) => s.refreshExpositores);
 
   const [formData, setFormData] = useState<FormState>(emptyForm);
@@ -144,6 +150,74 @@ const ExpositoresModule = () => {
     }
   };
 
+  // ── QR Code download ───────────────────────────────────
+  const handleDownloadQR = () => {
+    if (!qrRef.current || !qrExpositor) return;
+    const svg = qrRef.current.querySelector('svg');
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    const padding = 32;
+    const size = 256;
+
+    canvas.width = size + padding * 2;
+    canvas.height = size + padding * 2 + 48; // extra for label
+
+    img.onload = () => {
+      if (!ctx) return;
+      // White background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // QR image
+      ctx.drawImage(img, padding, padding, size, size);
+      // Label
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(qrExpositor.nome, canvas.width / 2, size + padding + 28);
+
+      const link = document.createElement('a');
+      link.download = `qrcode-${qrExpositor.device_id}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+
+    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+  };
+
+  const handlePrintQR = () => {
+    if (!qrRef.current || !qrExpositor) return;
+    const svg = qrRef.current.querySelector('svg');
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>QR Code - ${qrExpositor.nome}</title>
+          <style>
+            body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; font-family: sans-serif; }
+            h2 { margin-top: 16px; font-size: 20px; color: #111827; }
+            p { color: #6b7280; font-size: 13px; margin: 4px 0; }
+          </style>
+        </head>
+        <body>
+          ${svgData}
+          <h2>${qrExpositor.nome}</h2>
+          <p>${qrExpositor.localizacao || ''}</p>
+          <script>window.onload = () => { window.print(); window.close(); }<\/script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
   // ── Helper: update a single form field ─────────────────
   const setField = (field: keyof FormState, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -152,6 +226,10 @@ const ExpositoresModule = () => {
   // ── Input class (reused) ───────────────────────────────
   const inputClass =
     'w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all';
+
+  const qrUrl = qrExpositor
+    ? `${window.location.origin}/e/${qrExpositor.id}`
+    : '';
 
   return (
     <div className="space-y-6">
@@ -252,13 +330,22 @@ const ExpositoresModule = () => {
 
                     {/* Ações */}
                     <td className="px-4 md:px-6 py-3 md:py-4 text-right">
-                      <button
-                        onClick={() => handleOpenModal(exp)}
-                        className="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-blue-400 transition-colors"
-                        title="Editar máquina"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => setQrExpositor(exp)}
+                          className="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-emerald-400 transition-colors"
+                          title="Gerar QR Code"
+                        >
+                          <QrCode className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenModal(exp)}
+                          className="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-blue-400 transition-colors"
+                          title="Editar máquina"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -273,6 +360,76 @@ const ExpositoresModule = () => {
           </table>
         </div>
       </div>
+
+      {/* ── QR Code Modal ──────────────────────────────── */}
+      {qrExpositor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
+            onClick={() => setQrExpositor(null)}
+          />
+          <div className="relative w-full max-w-sm bg-[#1E293B] border border-slate-700 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+            {/* Header */}
+            <div className="p-6 border-b border-slate-700 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-lg font-bold text-white">QR Code do Expositor</h3>
+              </div>
+              <button
+                onClick={() => setQrExpositor(null)}
+                className="p-2 hover:bg-slate-800 rounded-full text-slate-400 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 flex flex-col items-center gap-5">
+              <div>
+                <p className="text-center text-white font-semibold">{qrExpositor.nome}</p>
+                {qrExpositor.localizacao && (
+                  <p className="text-center text-slate-400 text-xs mt-0.5 flex items-center justify-center gap-1">
+                    <MapPin className="w-3 h-3" /> {qrExpositor.localizacao}
+                  </p>
+                )}
+              </div>
+
+              {/* QR Code */}
+              <div ref={qrRef} className="bg-white p-4 rounded-2xl shadow-lg">
+                <QRCode
+                  value={qrUrl}
+                  size={200}
+                  bgColor="#ffffff"
+                  fgColor="#111827"
+                  level="M"
+                />
+              </div>
+
+              <p className="text-center text-slate-500 text-[11px] break-all px-2">
+                {qrUrl}
+              </p>
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 w-full">
+                <button
+                  onClick={handleDownloadQR}
+                  className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-xl font-medium transition-colors shadow-lg shadow-blue-900/20 text-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  Baixar PNG
+                </button>
+                <button
+                  onClick={handlePrintQR}
+                  className="flex-1 flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 text-white py-2.5 rounded-xl font-medium transition-colors text-sm"
+                >
+                  <Printer className="w-4 h-4" />
+                  Imprimir
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Modal (Create / Edit) ──────────────────────── */}
       {isModalOpen && (
