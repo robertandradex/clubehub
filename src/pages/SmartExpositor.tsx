@@ -1,27 +1,331 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from '@tanstack/react-router';
-import { Star, CheckCircle2, Plus, ShoppingBag, X, QrCode } from 'lucide-react';
+import ReactDOM from 'react-dom';
+import { useParams, Link } from '@tanstack/react-router';
+import {
+  Star,
+  CheckCircle2,
+  Plus,
+  Minus,
+  ShoppingBag,
+  X,
+  QrCode,
+  Lock,
+  Crown,
+  Sparkles,
+  ImageIcon,
+  LogIn,
+  Loader2,
+  Store,
+  LogOut,
+  User as UserIcon,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
 
-const IFOOD_RED = "#EA1D2C";
+// ── Types ────────────────────────────────────────────────
+interface ExpositorConfig {
+  permitir_compra_sem_login: boolean;
+  exigir_login: boolean;
+  permitir_visitantes: boolean;
+  permitir_apenas_associados: boolean;
+  nome_display: string;
+  logo_url: string;
+  mensagem_catalogo: string;
+}
 
-const SkeletonCard = () => (
-  <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col animate-pulse">
-    <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-200" />
-    <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-    <div className="mt-auto flex justify-between items-center">
-      <div className="h-4 bg-gray-200 rounded w-1/4" />
-      <div className="w-8 h-8 bg-gray-200 rounded-full" />
+interface Expositor {
+  id: string;
+  nome: string;
+}
+
+interface StoreProduct extends Product {
+  preco_associado: number | null;
+  ativo: boolean;
+  oculto: boolean;
+  destaque: boolean;
+  descricao: string | null;
+  quantidade_estoque: number;
+  ordem_exibicao: number;
+}
+
+const BRAND = '#EA1D2C';
+
+// ── Skeleton components ──────────────────────────────────
+const SkeletonHeader = () => (
+  <div className="animate-pulse">
+    <div className="w-full h-32 bg-slate-800" />
+    <div className="px-5 -mt-8 flex items-end gap-3">
+      <div className="w-20 h-20 rounded-2xl bg-slate-700 border-4 border-gray-50 shadow-lg" />
+      <div className="pb-1">
+        <div className="h-5 bg-gray-200 rounded w-40 mb-2" />
+        <div className="h-3 bg-gray-200 rounded w-24" />
+      </div>
     </div>
   </div>
 );
 
+const SkeletonCard = () => (
+  <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 animate-pulse">
+    <div className="aspect-square rounded-xl bg-gray-200 mb-3" />
+    <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
+    <div className="flex justify-between items-center">
+      <div className="h-4 bg-gray-200 rounded w-1/4" />
+      <div className="w-9 h-9 bg-gray-200 rounded-full" />
+    </div>
+  </div>
+);
 
-const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onClose: () => void, expositorId: string | undefined }) => {
-  const { items, totalPrice, clearCart } = useCart();
+// ── Login Gate (blocks access until auth) ────────────────
+const LoginGate = ({ message, onLoginClick }: { message: string, onLoginClick: () => void }) => (
+  <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white flex flex-col items-center justify-center p-8 text-center">
+    <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mb-6">
+      <Lock className="w-10 h-10 text-red-400" />
+    </div>
+    <h2 className="text-xl font-bold text-gray-900 mb-2">Acesso Restrito</h2>
+    <p className="text-gray-500 text-sm mb-8 max-w-xs">{message}</p>
+    <button
+      onClick={onLoginClick}
+      className="flex items-center gap-2 px-8 py-3.5 rounded-xl font-bold text-white shadow-lg active:scale-95 transition-transform"
+      style={{ backgroundColor: BRAND }}
+    >
+      <LogIn className="w-5 h-5" />
+      Entrar / Criar Conta
+    </button>
+  </div>
+);
+
+// ── Login Prompt (soft block — shown inline) ─────────────
+const LoginPromptToast = ({ onClose, onLoginClick }: { onClose: () => void, onLoginClick: () => void }) => (
+  <motion.div
+    initial={{ y: 100, opacity: 0 }}
+    animate={{ y: 0, opacity: 1 }}
+    exit={{ y: 100, opacity: 0 }}
+    className="fixed bottom-0 inset-x-0 z-50 bg-white border-t border-gray-200 shadow-2xl rounded-t-3xl p-6 pb-8 safe-bottom"
+  >
+    <div className="flex items-start gap-4">
+      <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center shrink-0">
+        <LogIn className="w-6 h-6 text-amber-500" />
+      </div>
+      <div className="flex-1">
+        <h3 className="font-bold text-gray-900 mb-1">Faça login para continuar</h3>
+        <p className="text-gray-500 text-sm mb-4">Para adicionar produtos ao carrinho, você precisa entrar na sua conta.</p>
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              onClose();
+              onLoginClick();
+            }}
+            className="flex-1 py-2.5 rounded-xl font-bold text-white text-sm active:scale-95 transition-transform"
+            style={{ backgroundColor: BRAND }}
+          >
+            Entrar
+          </button>
+          <button onClick={onClose}
+            className="px-4 py-2.5 rounded-xl text-gray-400 text-sm font-medium bg-gray-100 active:scale-95 transition-transform">
+            Depois
+          </button>
+        </div>
+      </div>
+    </div>
+  </motion.div>
+);
+
+// ── Auth Modal ───────────────────────────────────────────
+const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [nome, setNome] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    // Validação básica local antes do request
+    if (!email || !password) {
+      toast.error('Preencha o e-mail e a senha.');
+      return;
+    }
+    if (password.length < 6) {
+      toast.error('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (mode === 'register' && !nome) {
+      toast.error('Preencha o seu nome.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      if (mode === 'login') {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          // Mapeamento de mensagens amigáveis
+          if (error.message.includes('Invalid login credentials')) {
+            throw new Error('E-mail ou senha incorretos.');
+          }
+          throw error;
+        }
+        toast.success('Login realizado com sucesso!');
+        onClose();
+      } else {
+        const { data, error } = await supabase.auth.signUp({ 
+          email, 
+          password,
+          options: {
+            data: { nome }
+          }
+        });
+        if (error) {
+          if (error.message.includes('already registered')) {
+            throw new Error('Este e-mail já está cadastrado.');
+          }
+          throw error;
+        }
+        
+        if (data.user) {
+          await supabase.from('profiles').upsert({
+            id: data.user.id,
+            nome: nome,
+            role: 'cliente'
+          });
+        }
+        
+        toast.success('Conta criada com sucesso!');
+        onClose();
+      }
+    } catch (err: any) {
+      // Exibe Toast vermelho e claro
+      toast.error(err.message || 'Erro na autenticação. Tente novamente.');
+      console.error('Erro de Auth:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const inputClass = "w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500/50 transition-all text-base";
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+      />
+      <motion.div
+        initial={{ y: '100%', opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: '100%', opacity: 0 }}
+        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+        className="relative w-full max-w-sm bg-white rounded-t-[32px] sm:rounded-3xl shadow-2xl overflow-hidden mt-auto sm:mt-0"
+      >
+        <div className="p-4 sm:p-2 flex justify-center sm:justify-end border-b sm:border-0 border-gray-100 mb-2 relative">
+          <div className="w-12 h-1.5 bg-gray-200 rounded-full sm:hidden absolute top-3" />
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full text-gray-400 transition-colors absolute right-4 top-2 sm:static">
+            <X className="w-6 h-6 sm:w-5 sm:h-5" />
+          </button>
+        </div>
+        
+        <div className="px-6 pb-8">
+          <div className="flex justify-center mb-6">
+            <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center shadow-inner">
+              <UserIcon className="w-8 h-8 text-red-500" />
+            </div>
+          </div>
+          
+          <h3 className="text-2xl font-bold text-center text-gray-900 mb-1">
+            {mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'}
+          </h3>
+          <p className="text-center text-gray-500 text-sm mb-6">
+            {mode === 'login' ? 'Acesse para comprar e ver descontos.' : 'Junte-se a nós em poucos segundos.'}
+          </p>
+
+          <div className="flex bg-gray-100 p-1.5 rounded-xl mb-6">
+            <button
+              onClick={() => setMode('login')}
+              className={cn("flex-1 py-2.5 text-sm font-bold rounded-lg transition-all", mode === 'login' ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700")}
+            >
+              Entrar
+            </button>
+            <button
+              onClick={() => setMode('register')}
+              className={cn("flex-1 py-2.5 text-sm font-bold rounded-lg transition-all", mode === 'register' ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700")}
+            >
+              Criar Conta
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <AnimatePresence mode="wait">
+              {mode === 'register' && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <input
+                    type="text"
+                    placeholder="Seu nome completo"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    className={inputClass}
+                    required={mode === 'register'}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <input
+              type="email"
+              placeholder="Seu e-mail"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={inputClass}
+              required
+            />
+            <input
+              type="password"
+              placeholder="Sua senha (mínimo 6 caracteres)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputClass}
+              required
+              minLength={6}
+            />
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-4 rounded-xl font-bold text-white shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-2 mt-4 text-base"
+              style={{ backgroundColor: BRAND }}
+            >
+              {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : (mode === 'login' ? 'Entrar na Conta' : 'Criar Conta')}
+            </button>
+          </form>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+
+// ── Checkout Modal ───────────────────────────────────────
+const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
+  isOpen: boolean;
+  onClose: () => void;
+  expositorId: string | undefined;
+  userId?: string | null;
+}) => {
+  const { items, totalPrice, clearCart, removeItem } = useCart();
   const [step, setStep] = useState<'summary' | 'pix' | 'success'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -31,8 +335,6 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
     try {
       setIsProcessing(true);
 
-      // 1. Preparar os registros para inserção
-      // Para CADA unidade de produto, criamos um registro separado
       const salesToInsert: any[] = [];
       items.forEach(item => {
         for (let i = 0; i < item.quantity; i++) {
@@ -40,12 +342,12 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
             expositor_id: expositorId,
             produto_id: item.id,
             valor: item.preco,
-            status_pagamento: 'pendente'
+            status_pagamento: 'pendente',
+            usuario_id: userId || null
           });
         }
       });
 
-      // REGISTRO NA TABELA VENDAS (INSERT)
       const { data: insertedData, error: insertError } = await supabase
         .from('vendas')
         .insert(salesToInsert)
@@ -53,19 +355,16 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
 
       if (insertError) throw insertError;
 
-      // 2. SIMULAÇÃO DO WEBHOOK (UPDATE para 'pago')
       if (insertedData && insertedData.length > 0) {
         const idsToUpdate = insertedData.map(sale => sale.id);
-        
         const { error: updateError } = await supabase
           .from('vendas')
-          .update({ status_pagamento: 'pago' })
+          .update({ status_pagamento: 'aprovado' })
           .in('id', idsToUpdate);
-
         if (updateError) throw updateError;
       }
-
-      // 3. UX DE SUCESSO
+      
+      toast.success("Pagamento simulado com sucesso! Liberando a porta...");
       setStep('success');
     } catch (error: any) {
       console.error('Erro ao processar venda:', error);
@@ -85,42 +384,62 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
       className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto"
     >
-      <div className="p-6">
+      <div className="p-6 pb-8">
+        {/* Drag handle */}
+        <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
+
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl font-bold text-gray-800">
             {step === 'summary' && 'Sua Sacola'}
             {step === 'pix' && 'Pagamento PIX'}
             {step === 'success' && 'Sucesso!'}
           </h2>
-          <button onClick={onClose} className="p-2 bg-gray-100 rounded-full">
+          <button onClick={onClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
             <X size={20} className="text-gray-600" />
           </button>
         </div>
 
         {step === 'summary' && (
           <div className="flex flex-col">
-            <div className="space-y-4 mb-8">
+            <div className="space-y-3 mb-8">
               {items.map((item) => (
-                <div key={item.id} className="flex justify-between items-center">
-                  <div className="flex items-center gap-3">
-                    <span style={{ color: '#EA1D2C' }} className="font-bold">{item.quantity}x</span>
-                    <span className="text-gray-700">{item.nome}</span>
+                <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+                  {item.imagem_url ? (
+                    <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
+                      <ImageIcon className="w-5 h-5 text-gray-400" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
+                    <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
                   </div>
-                  <span className="text-gray-900 font-medium">
-                    R$ {(item.preco * item.quantity).toFixed(2)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => removeItem(item.id)}
+                      className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
+                      <Minus size={14} />
+                    </button>
+                    <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
+                    <button onClick={() => useCart.getState().addItem(item)}
+                      className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
+                      style={{ backgroundColor: BRAND }}>
+                      <Plus size={14} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
-            
-            <div className="border-t pt-4 mb-6">
+
+            <div className="border-t pt-4 mb-4">
               <div className="flex justify-between items-center mb-6">
-                <span className="text-gray-600">Total</span>
+                <span className="text-gray-500">Total</span>
                 <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
               </div>
               <button
                 onClick={() => setStep('pix')}
-                className="w-full bg-[#EA1D2C] text-white py-4 rounded-xl font-bold text-lg active:scale-95 transition-transform"
+                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg"
+                style={{ backgroundColor: BRAND }}
               >
                 Pagar com PIX
               </button>
@@ -130,45 +449,49 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
 
         {step === 'pix' && (
           <div className="flex flex-col items-center py-4">
-            <div className="bg-gray-100 p-4 rounded-2xl mb-6">
-              <QrCode size={200} className="text-gray-800" />
+            <div className="bg-gray-50 p-6 rounded-2xl mb-6 border border-gray-100">
+              <QrCode size={180} className="text-gray-800" />
             </div>
-            <p className="text-center text-gray-600 mb-8">
-              Escaneie o código acima para pagar
-            </p>
+            <p className="text-center text-gray-500 mb-2 text-sm">Escaneie o código para pagar</p>
+            <p className="text-center text-2xl font-bold text-gray-900 mb-8">R$ {totalPrice().toFixed(2)}</p>
             <button
               onClick={handleSimulatePayment}
               disabled={isProcessing}
               className={cn(
-                "w-full py-4 rounded-xl font-bold text-lg active:scale-95 transition-all flex items-center justify-center",
-                isProcessing 
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed" 
-                  : "border-2 border-[#EA1D2C] text-[#EA1D2C]"
+                "w-full py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2",
+                isProcessing
+                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                  : "border-2 text-gray-800"
               )}
+              style={!isProcessing ? { borderColor: BRAND, color: BRAND } : undefined}
             >
               {isProcessing ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
-                  Processando...
-                </div>
-              ) : "Simular Pagamento Aprovado"}
+                <><Loader2 className="w-5 h-5 animate-spin" /> Processando...</>
+              ) : 'Simular Pagamento Aprovado'}
             </button>
           </div>
         )}
 
         {step === 'success' && (
           <div className="flex flex-col items-center py-8 text-center">
-            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6">
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', damping: 10, stiffness: 200 }}
+              className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6"
+            >
               <CheckCircle2 size={48} className="text-green-600" />
-            </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">Sucesso!</h3>
-            <p className="text-gray-600 mb-8 text-lg">A porta destravou. Pode retirar seus produtos.</p>
+            </motion.div>
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">Pagamento Aprovado!</h3>
+            <p className="text-gray-500 mb-8 text-lg">A porta destravou. Pode retirar seus produtos.</p>
             <button
               onClick={() => {
                 clearCart();
                 onClose();
+                setStep('summary');
               }}
-              className="w-full bg-[#EA1D2C] text-white py-4 rounded-xl font-bold text-lg"
+              className="w-full text-white py-4 rounded-2xl font-bold text-lg"
+              style={{ backgroundColor: BRAND }}
             >
               Concluir
             </button>
@@ -179,173 +502,418 @@ const CheckoutModal = ({ isOpen, onClose, expositorId }: { isOpen: boolean, onCl
   );
 };
 
+// ── Main Page Component ──────────────────────────────────
 const SmartExpositorPage = () => {
   const { expId } = useParams({ from: '/e/$expId' });
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [expositor, setExpositor] = useState<{ id: string, nome: string } | null>(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [expositor, setExpositor] = useState<Expositor | null>(null);
+  const [config, setConfig] = useState<ExpositorConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Auth state
+  const [user, setUser] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [isAssociado, setIsAssociado] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // ── Auth check ─────────────────────────────────────────
+  useEffect(() => {
+    const checkAuth = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const currentUser = session?.user || null;
+      setUser(currentUser);
+      
+      if (currentUser) {
+        // Fetch role
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', currentUser.id)
+          .single();
+          
+        if (profile) setUserRole(profile.role);
+        
+        // Mock associado status temporariamente
+        setIsAssociado(true);
+      } else {
+        setUserRole(null);
+        setIsAssociado(false);
+      }
+      
+      setAuthChecked(true);
+    };
+    checkAuth();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        checkAuth(); // Refetch role e associações
+      } else {
+        setUser(null);
+        setUserRole(null);
+        setIsAssociado(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    toast.info('Você saiu da conta.');
+  };
+
+  // ── Fetch data ─────────────────────────────────────────
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
         setError(null);
-        
-        console.log('Buscando expositor para o device_id:', expId);
-        // 1. BUSCAR A MÁQUINA
+
+        // 1. Find the expositor
         const { data: expositorData, error: expositorError } = await supabase
           .from('expositores')
           .select('id, nome')
           .eq('device_id', expId)
           .single();
 
-        if (expositorError) {
-          console.error('Erro ao buscar expositor:', expositorError);
-          throw new Error(`Expositor não encontrado: ${expositorError.message}`);
-        }
-        
-        console.log('Expositor encontrado:', expositorData);
+        if (expositorError) throw new Error('Expositor não encontrado');
         setExpositor(expositorData);
 
-        // 2. BUSCAR OS PRODUTOS
-        if (expositorData) {
-          console.log('Buscando produtos para o expositor_id:', expositorData.id);
-          const { data: productsData, error: productsError } = await supabase
-            .from('produtos')
-            .select('*')
-            .eq('expositor_id', expositorData.id)
-            .order('nome');
+        // 2. Fetch config (non-blocking — defaults if missing)
+        const { data: configData } = await supabase
+          .from('expositor_config')
+          .select('permitir_compra_sem_login, exigir_login, permitir_visitantes, permitir_apenas_associados, nome_display, logo_url, mensagem_catalogo')
+          .eq('expositor_id', expositorData.id)
+          .single();
 
-          if (productsError) {
-            console.error('Erro ao buscar produtos:', productsError);
-            throw productsError;
-          }
-          
-          console.log('Produtos encontrados:', productsData);
-          setProducts(productsData || []);
-        }
+        setConfig(configData || {
+          permitir_compra_sem_login: true,
+          exigir_login: false,
+          permitir_visitantes: true,
+          permitir_apenas_associados: false,
+          nome_display: '',
+          logo_url: '',
+          mensagem_catalogo: '',
+        });
+
+        // 3. Fetch products (only active + not hidden)
+        const { data: productsData, error: productsError } = await supabase
+          .from('produtos')
+          .select('*')
+          .eq('expositor_id', expositorData.id)
+          .eq('ativo', true)
+          .eq('oculto', false)
+          .order('ordem_exibicao')
+          .order('nome');
+
+        if (productsError) throw productsError;
+        setProducts(productsData || []);
+
       } catch (err: any) {
-        console.error('Erro fatal no fetch:', err);
-        setError(err.message || 'Ocorreu um erro ao carregar os dados.');
+        console.error('Erro ao carregar loja:', err);
+        setError(err.message || 'Erro ao carregar os dados.');
       } finally {
         setLoading(false);
       }
     };
 
-    if (expId) {
-      fetchData();
-    }
+    if (expId) fetchData();
   }, [expId]);
 
+  // ── Access control (Route Guardian) ────────────────────
+  if (!authChecked || loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <SkeletonHeader />
+        <div className="p-4 grid grid-cols-2 gap-3">
+          {[...Array(6)].map((_, i) => <SkeletonCard key={i} />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-8 text-center">
+        <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-4">
+          <X className="text-red-500" size={32} />
+        </div>
+        <h3 className="text-gray-900 font-bold text-lg mb-2">Erro ao carregar</h3>
+        <p className="text-red-500 text-sm">{error}</p>
+      </div>
+    );
+  }
+
+  // Config-based access rules
+  if (config && !config.permitir_visitantes && !user) {
+    return (
+      <>
+        <LoginGate 
+          message="Esta loja é exclusiva para clientes cadastrados. Faça login para acessar o catálogo." 
+          onLoginClick={() => setIsAuthModalOpen(true)}
+        />
+        <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      </>
+    );
+  }
+
+  if (config?.permitir_apenas_associados && !isAssociado) {
+    return (
+      <>
+        <LoginGate 
+          message="Esta loja é exclusiva para membros do clube. Faça login com sua conta de associado." 
+          onLoginClick={() => setIsAuthModalOpen(true)}
+        />
+        <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      </>
+    );
+  }
+
+  // ── Add to cart with auth check ────────────────────────
+  const handleAddToCart = (product: StoreProduct) => {
+    if (config?.exigir_login && !user) {
+      setShowLoginPrompt(true);
+      return;
+    }
+    addItem({
+      id: product.id,
+      nome: product.nome,
+      preco: isAssociado && product.preco_associado ? product.preco_associado : product.preco,
+      imagem_url: product.imagem_url,
+    });
+  };
+
+  const displayName = config?.nome_display || expositor?.nome || 'Smart Expositor';
+  const hasLogo = !!config?.logo_url;
+  const featuredProducts = products.filter(p => p.destaque);
+  const regularProducts = products.filter(p => !p.destaque);
+
   return (
-    <div className="min-h-screen bg-white pb-24">
-      {/* Header Minimalista Clean */}
-      <header className="px-6 pt-8 pb-6 border-b border-gray-100">
-        <div className="flex items-center gap-4">
-          {/* Logo arredondada discreta */}
-          <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center border border-gray-100 shadow-sm">
-            <ShoppingBag style={{ color: IFOOD_RED }} size={28} />
-          </div>
-          
-          <div className="flex flex-col gap-1.5">
-            {/* Título e ID */}
-            <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-              {expositor?.nome || 'Smart Expositor'}
-              <span className="text-sm font-normal text-gray-400">#{expId || 'exp001'}</span>
-            </h1>
-            
-            {/* Tags alinhadas em linha */}
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1 text-[11px] font-bold text-green-700 bg-green-50 px-2 py-0.5 rounded-md border border-green-100/50">
-                <CheckCircle2 size={12} /> Aberto
-              </span>
-              <span className="flex items-center gap-1 text-[11px] font-bold text-yellow-700 bg-yellow-50 px-2 py-0.5 rounded-md border border-yellow-100/50">
-                ★ 4.9
-              </span>
+    <div className="min-h-screen bg-gray-50 pb-28">
+      {/* ── Compact Header ──────────────────────────── */}
+      <header className="bg-white sticky top-0 z-30 border-b border-gray-100 shadow-sm">
+        <div className="px-4 py-3">
+          {/* Single compact row */}
+          <div className="flex items-center gap-3">
+            {/* Logo small */}
+            <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 overflow-hidden shrink-0">
+              {hasLogo ? (
+                <img src={config!.logo_url} alt="Logo" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Store className="text-gray-400 w-5 h-5" />
+                </div>
+              )}
             </div>
+
+            {/* Name + Tags */}
+            <div className="flex-1 min-w-0">
+              <h1 className="text-base font-bold text-gray-900 truncate leading-tight">{displayName}</h1>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">
+                  <CheckCircle2 size={9} /> Aberto
+                </span>
+                {isAssociado && (
+                  <span className="flex items-center gap-0.5 text-[9px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100">
+                    <Crown size={9} /> Membro
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* ID Badge */}
+            <div className="text-[10px] font-mono text-gray-400 bg-gray-50 border border-gray-100 px-2 py-1 rounded-lg shrink-0 hidden sm:block">
+              #{expId?.substring(0, 6) || 'PDV'}
+            </div>
+
+            {/* Auth Button */}
+            {user ? (
+              <div className="relative shrink-0">
+                <button 
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                  className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-full py-1 pl-1 pr-2.5 hover:bg-gray-100 transition-colors"
+                >
+                  <div className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center text-white text-[10px] font-bold">
+                    {user.user_metadata?.nome?.charAt(0) || user.email?.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="text-gray-700 text-xs font-medium truncate max-w-[60px]">
+                    {user.user_metadata?.nome?.split(' ')[0] || 'Conta'}
+                  </span>
+                </button>
+
+                {isDropdownOpen && typeof document !== 'undefined' && ReactDOM.createPortal(
+                  <>
+                    <div 
+                      className="fixed inset-0" 
+                      style={{ zIndex: 9998 }}
+                      onClick={() => setIsDropdownOpen(false)}
+                    />
+                    <div 
+                      className="fixed right-2 top-14 w-52 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden"
+                      style={{ zIndex: 9999 }}
+                    >
+                      <div className="py-1.5">
+                        <Link
+                          to="/profile"
+                          onClick={() => setIsDropdownOpen(false)}
+                          className="block px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 no-underline"
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                        >
+                          <UserIcon className="w-4 h-4 text-gray-400" />
+                          Minha Conta
+                        </Link>
+                        
+                        {(userRole === 'admin' || userRole === 'superadmin') && (
+                          <Link
+                            to="/admin"
+                            onClick={() => setIsDropdownOpen(false)}
+                            className="block px-4 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 no-underline"
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                          >
+                            <Store className="w-4 h-4 text-emerald-500" />
+                            Painel Admin
+                          </Link>
+                        )}
+                        
+                        <div className="h-px bg-gray-100 my-1" />
+                        
+                        <button 
+                          onClick={() => {
+                            setIsDropdownOpen(false);
+                            handleLogout();
+                          }}
+                          className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-2"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          Sair
+                        </button>
+                      </div>
+                    </div>
+                  </>,
+                  document.body
+                )}
+              </div>
+            ) : (
+              <button 
+                onClick={() => setIsAuthModalOpen(true)}
+                className="flex items-center gap-1.5 bg-gray-900 text-white px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm active:scale-95 transition-transform shrink-0"
+              >
+                <LogIn size={13} /> Entrar
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Catalog message (compact) */}
+        {config?.mensagem_catalogo && (
+          <div className="px-4 pb-2.5">
+            <div className="bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
+              <p className="text-amber-800 text-[11px] font-medium flex items-center gap-1.5">
+                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                {config.mensagem_catalogo}
+              </p>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Grid de Produtos */}
-      <main className="p-4">
-        {loading ? (
-          <div className="grid grid-cols-2 gap-4">
-            {[...Array(6)].map((_, i) => (
-              <SkeletonCard key={i} />
-            ))}
-          </div>
-        ) : error ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center px-6">
-            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-4">
-              <X className="text-red-500" size={32} />
-            </div>
-            <h3 className="text-gray-900 font-bold mb-2">Erro ao carregar</h3>
-            <p className="text-red-500 text-sm">{error}</p>
-          </div>
-        ) : products?.length > 0 ? (
-          <div className="grid grid-cols-2 gap-4">
-            {products.map((product) => (
-              <motion.div
+      {/* ── Featured products ─────────────────────────── */}
+      {featuredProducts.length > 0 && (
+        <section className="px-4 mt-2 mb-4">
+          <h2 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-1.5">
+            <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+            Destaques
+          </h2>
+          <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none -mx-4 px-4">
+            {featuredProducts.map((product) => (
+              <ProductCard
                 key={product.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex flex-col"
-              >
-                <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gray-50">
-                  <img src={product.imagem_url} alt={product.nome} className="w-full h-full object-cover" />
-                </div>
-                <h3 className="text-sm font-medium text-gray-700 mb-1 line-clamp-1">{product.nome}</h3>
-                <div className="mt-auto flex justify-between items-center">
-                  <span className="text-sm font-bold text-gray-900">R$ {Number(product.preco).toFixed(2)}</span>
-                  <button
-                    onClick={() => addItem(product)}
-                    className="w-8 h-8 bg-[#EA1D2C] text-white rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
-                  >
-                    <Plus size={18} />
-                  </button>
-                </div>
-              </motion.div>
+                product={product}
+                isAssociado={isAssociado}
+                onAdd={() => handleAddToCart(product)}
+                featured
+              />
             ))}
           </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-20 text-center px-6">
-            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
+        </section>
+      )}
+
+      {/* ── Product grid ──────────────────────────────── */}
+      <main className="px-4">
+        {regularProducts.length > 0 || featuredProducts.length === 0 ? (
+          <>
+            {featuredProducts.length > 0 && (
+              <h2 className="text-sm font-bold text-gray-800 mb-3">Todos os Produtos</h2>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              {(featuredProducts.length > 0 ? regularProducts : products).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isAssociado={isAssociado}
+                  onAdd={() => handleAddToCart(product)}
+                />
+              ))}
+            </div>
+          </>
+        ) : null}
+
+        {products.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
               <ShoppingBag className="text-gray-300" size={32} />
             </div>
-            <p className="text-gray-500 font-medium">Nenhum produto disponível no momento.</p>
+            <p className="text-gray-400 font-medium">Nenhum produto disponível no momento.</p>
           </div>
         )}
       </main>
 
-      {/* Floating Cart Bar */}
+      {/* ── Floating Cart Bar ─────────────────────────── */}
       <AnimatePresence>
         {items.length > 0 && !isCheckoutOpen && (
           <motion.div
             initial={{ y: 100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 100, opacity: 0 }}
-            className="fixed bottom-6 inset-x-4 z-40"
+            className="fixed bottom-5 inset-x-4 z-40"
           >
             <button
               onClick={() => setIsCheckoutOpen(true)}
-              className="w-full bg-[#EA1D2C] text-white flex items-center justify-between p-4 rounded-xl shadow-xl active:scale-95 transition-transform"
+              className="w-full text-white flex items-center justify-between p-4 rounded-2xl shadow-2xl active:scale-[0.98] transition-transform"
+              style={{ backgroundColor: BRAND }}
             >
               <div className="flex items-center gap-3">
-                <div className="bg-white/20 px-2 py-1 rounded-md text-sm font-bold">
+                <div className="bg-white/20 w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold">
                   {totalItems()}
                 </div>
                 <span className="font-bold">Ver Sacola</span>
               </div>
-              <span className="font-bold">R$ {totalPrice().toFixed(2)}</span>
+              <span className="font-bold text-lg">R$ {totalPrice().toFixed(2)}</span>
             </button>
           </motion.div>
         )}
       </AnimatePresence>
 
+      {/* ── Login prompt (soft block) ─────────────────── */}
+      <AnimatePresence>
+        {showLoginPrompt && (
+          <LoginPromptToast 
+            onClose={() => setShowLoginPrompt(false)} 
+            onLoginClick={() => setIsAuthModalOpen(true)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── Modals ────────────────────────────────────── */}
+      <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      
       <AnimatePresence>
         {isCheckoutOpen && (
           <>
@@ -356,15 +924,110 @@ const SmartExpositorPage = () => {
               onClick={() => setIsCheckoutOpen(false)}
               className="fixed inset-0 bg-black/40 z-50"
             />
-            <CheckoutModal 
-              isOpen={isCheckoutOpen} 
-              onClose={() => setIsCheckoutOpen(false)} 
+            <CheckoutModal
+              isOpen={isCheckoutOpen}
+              onClose={() => setIsCheckoutOpen(false)}
               expositorId={expositor?.id}
+              userId={user?.id}
             />
           </>
         )}
       </AnimatePresence>
     </div>
+  );
+};
+
+// ── Product Card Component ───────────────────────────────
+const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
+  product: StoreProduct;
+  isAssociado: boolean;
+  onAdd: () => void;
+  featured?: boolean;
+}) => {
+  const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
+  const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
+  const outOfStock = product.quantidade_estoque <= 0;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={cn(
+        "bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col overflow-hidden",
+        featured ? "w-40 shrink-0" : "",
+        outOfStock && "opacity-60"
+      )}
+    >
+      {/* Image */}
+      <div className={cn(
+        "relative overflow-hidden bg-gray-50",
+        featured ? "h-36" : "aspect-square"
+      )}>
+        {product.imagem_url ? (
+          <img src={product.imagem_url} alt={product.nome} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <ImageIcon className="w-8 h-8 text-gray-200" />
+          </div>
+        )}
+
+        {/* Badges */}
+        <div className="absolute top-2 left-2 flex flex-col gap-1">
+          {product.destaque && (
+            <span className="bg-amber-400 text-amber-900 text-[9px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+              <Star className="w-2.5 h-2.5 fill-amber-900" /> Hit
+            </span>
+          )}
+          {hasDiscount && (
+            <span className="bg-purple-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+              <Crown className="w-2.5 h-2.5" /> Sócio
+            </span>
+          )}
+        </div>
+
+        {outOfStock && (
+          <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
+            <span className="bg-gray-900/80 text-white text-[10px] font-bold px-3 py-1 rounded-full backdrop-blur-[2px]">Esgotado</span>
+          </div>
+        )}
+      </div>
+
+      {/* Info */}
+      <div className="p-3 flex flex-col flex-1">
+        <h3 className="text-[13px] font-medium text-gray-800 line-clamp-2 mb-1 leading-tight">{product.nome}</h3>
+        {product.descricao && !featured && (
+          <p className="text-[10px] text-gray-400 line-clamp-1 mb-1.5">{product.descricao}</p>
+        )}
+
+        <div className="mt-auto flex justify-between items-end">
+          <div>
+            {hasDiscount && (
+              <span className="text-[10px] text-gray-400 line-through block">
+                R$ {Number(product.preco).toFixed(2)}
+              </span>
+            )}
+            <span className={cn(
+              "text-sm font-bold",
+              hasDiscount ? "text-purple-600" : "text-gray-900"
+            )}>
+              R$ {Number(displayPrice).toFixed(2)}
+            </span>
+          </div>
+
+          <button
+            onClick={onAdd}
+            disabled={outOfStock}
+            className={cn(
+              "w-9 h-9 rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform",
+              outOfStock ? "bg-gray-200 cursor-not-allowed" : "text-white"
+            )}
+            style={!outOfStock ? { backgroundColor: BRAND } : undefined}
+          >
+            <Plus size={18} />
+          </button>
+        </div>
+      </div>
+    </motion.div>
   );
 };
 

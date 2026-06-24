@@ -12,11 +12,17 @@ import {
   DollarSign,
   LogOut,
   Menu,
-  Cpu
+  Cpu,
+  ShoppingBag,
+  Settings,
+  Crown,
 } from 'lucide-react';
 import InventoryModule from '@/components/admin/InventoryModule';
+import ProductsModule from '@/components/admin/ProductsModule';
+import ConfigModule from '@/components/admin/ConfigModule';
 import ExpositoresModule from '@/components/admin/ExpositoresModule';
 import SociosModule from '@/components/admin/SociosModule';
+import AssociadosModule from '@/components/admin/AssociadosModule';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -50,7 +56,10 @@ interface Venda {
 
 const baseMenuItems = [
   { name: 'Dashboard', icon: LayoutDashboard },
+  { name: 'Produtos', icon: ShoppingBag },
   { name: 'Estoque', icon: Package },
+  { name: 'Configurações', icon: Settings },
+  { name: 'Associados', icon: Crown },
 ];
 
 /** Superadmin-only menu items – only shown when userRole === 'superadmin'. */
@@ -193,7 +202,12 @@ const AdminPanel = () => {
   const refreshExpositores = useAdminStore((s) => s.refreshExpositores);
   const userRole = useAdminStore((s) => s.userRole);
   const setUserRole = useAdminStore((s) => s.setUserRole);
+  const userExpositorId = useAdminStore((s) => s.userExpositorId);
   const setUserExpositorId = useAdminStore((s) => s.setUserExpositorId);
+
+  // 🔒 RBAC: The effective expositor that MUST be used for all queries
+  const isRestrictedAdmin = userRole === 'admin';
+  const effectiveExpositorId = isRestrictedAdmin ? userExpositorId : selectedExpositorId;
 
   // Build menu items dynamically based on user role
   const menuItems = useMemo(() => {
@@ -271,29 +285,38 @@ const AdminPanel = () => {
     refreshExpositores();
   }, [refreshExpositores]);
 
-  // Re-fetch dashboard data whenever the selected expositor changes
+  // Re-fetch dashboard data whenever the effective expositor or role changes
+  // 🛡️ RBAC: Wait for userRole to be loaded before fetching dashboard data
   useEffect(() => {
+    // Don't fetch until auth has resolved (userRole is loaded)
+    if (userRole === null) return;
+
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
         
-        // 1. Buscar estatísticas de vendas (filtrado por expositor quando selecionado)
+        // 1. Buscar estatísticas de vendas
+        // 🔒 RBAC: Admin Local SEMPRE filtra pelo seu expositor
         let salesQuery = supabase
           .from('vendas')
           .select('valor, status_pagamento');
 
-        if (selectedExpositorId) {
-          salesQuery = salesQuery.eq('expositor_id', selectedExpositorId);
+        if (effectiveExpositorId) {
+          salesQuery = salesQuery.eq('expositor_id', effectiveExpositorId);
         }
 
         const { data: vendas, error: salesError } = await salesQuery;
 
-        // Contagem de máquinas (não filtramos — sempre mostra total, a menos que
-        // uma máquina específica esteja selecionada, aí mostra 1)
+        // Contagem de máquinas — Admin Local SEMPRE vê 1
         let machineCount: number;
-        if (selectedExpositorId) {
+        if (isRestrictedAdmin) {
+          // Admin vê apenas a sua máquina
+          machineCount = 1;
+        } else if (effectiveExpositorId) {
+          // Superadmin com uma máquina selecionada no switcher
           machineCount = 1;
         } else {
+          // Superadmin sem filtro — conta todas
           const { count, error: machinesError } = await supabase
             .from('expositores')
             .select('*', { count: 'exact', head: true });
@@ -313,15 +336,16 @@ const AdminPanel = () => {
           maquinasAtivas: machineCount
         });
 
-        // 2. Buscar últimas 5 vendas (filtrado por expositor quando selecionado)
+        // 2. Buscar últimas 5 vendas
+        // 🔒 RBAC: Mesmo filtro para as últimas vendas
         let latestQuery = supabase
           .from('vendas')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(5);
 
-        if (selectedExpositorId) {
-          latestQuery = latestQuery.eq('expositor_id', selectedExpositorId);
+        if (effectiveExpositorId) {
+          latestQuery = latestQuery.eq('expositor_id', effectiveExpositorId);
         }
 
         const { data: latestSales, error: latestError } = await latestQuery;
@@ -337,7 +361,7 @@ const AdminPanel = () => {
     };
 
     fetchDashboardData();
-  }, [selectedExpositorId]);
+  }, [effectiveExpositorId, userRole]);
 
   return (
     <div className="flex h-screen bg-[#0F172A] text-slate-100 font-sans overflow-hidden">
@@ -506,8 +530,14 @@ const AdminPanel = () => {
                 </div>
               </div>
             </div>
+          ) : activeTab === 'Produtos' ? (
+            <ProductsModule />
           ) : activeTab === 'Estoque' ? (
             <InventoryModule />
+          ) : activeTab === 'Configurações' ? (
+            <ConfigModule />
+          ) : activeTab === 'Associados' ? (
+            <AssociadosModule />
           ) : activeTab === 'Máquinas' ? (
             <ExpositoresModule />
           ) : activeTab === 'Sócios' ? (

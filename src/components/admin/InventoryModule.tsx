@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { 
-  Plus, 
-  Pencil, 
-  Trash2, 
-  Package, 
-  Search,
+import {
   Loader2,
-  X
+  Package,
+  Plus,
+  Minus,
+  Search,
+  ImageIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -20,50 +19,35 @@ interface Produto {
   quantidade_estoque: number;
   imagem_url: string;
   expositor_id: string;
-  expositores?: {
-    nome: string;
-  };
-}
-
-interface Expositor {
-  id: string;
-  nome: string;
+  expositores?: { nome: string };
 }
 
 const InventoryModule = () => {
   const [produtos, setProdutos] = useState<Produto[]>([]);
-  const [expositores, setExpositores] = useState<Expositor[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [adjusting, setAdjusting] = useState<string | null>(null);
+
   const selectedExpositorId = useAdminStore((s) => s.selectedExpositorId);
   const userRole = useAdminStore((s) => s.userRole);
   const userExpositorId = useAdminStore((s) => s.userExpositorId);
-  const isRestrictedAdmin = userRole === 'admin';
-  const [editingProduct, setEditingProduct] = useState<Produto | null>(null);
-  
-  // Form state
-  const [formData, setFormData] = useState({
-    nome: '',
-    preco: '',
-    quantidade_estoque: '',
-    imagem_url: '',
-    expositor_id: ''
-  });
+  const isRestricted = userRole === 'admin';
+  const effectiveExpositorId = isRestricted ? userExpositorId : selectedExpositorId;
 
+  // ── Fetch ──────────────────────────────────────────────
   const fetchInventory = async () => {
     try {
       setLoading(true);
       let query = supabase
         .from('produtos')
-        .select('*, expositores(nome)')
+        .select('id, nome, preco, quantidade_estoque, imagem_url, expositor_id, expositores(nome)')
         .order('nome');
 
-      if (selectedExpositorId) {
-        query = query.eq('expositor_id', selectedExpositorId);
+      if (effectiveExpositorId) {
+        query = query.eq('expositor_id', effectiveExpositorId);
       }
 
       const { data, error } = await query;
-      
       if (error) throw error;
       setProdutos(data || []);
     } catch (error: any) {
@@ -73,311 +57,173 @@ const InventoryModule = () => {
     }
   };
 
-  const fetchExpositores = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('expositores')
-        .select('id, nome')
-        .order('nome');
-      
-      if (error) throw error;
-      setExpositores(data || []);
-    } catch (error: any) {
-      console.error('Erro ao buscar expositores:', error);
-    }
-  };
-
   useEffect(() => {
     fetchInventory();
-    fetchExpositores();
-  }, [selectedExpositorId]);
+  }, [effectiveExpositorId]);
 
-  const handleOpenModal = (product: Produto | null = null) => {
-    if (product) {
-      setEditingProduct(product);
-      setFormData({
-        nome: product.nome,
-        preco: product.preco.toString(),
-        quantidade_estoque: product.quantidade_estoque.toString(),
-        imagem_url: product.imagem_url,
-        expositor_id: product.expositor_id
-      });
-    } else {
-      setEditingProduct(null);
-      setFormData({
-        nome: '',
-        preco: '',
-        quantidade_estoque: '',
-        imagem_url: '',
-        expositor_id: isRestrictedAdmin && userExpositorId
-          ? userExpositorId
-          : selectedExpositorId || (expositores.length > 0 ? expositores[0].id : '')
-      });
-    }
-    setIsModalOpen(true);
-  };
+  // ── Adjust stock ───────────────────────────────────────
+  const adjustStock = async (productId: string, delta: number) => {
+    const product = produtos.find((p) => p.id === productId);
+    if (!product) return;
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+    const newQty = Math.max(0, product.quantidade_estoque + delta);
+
     try {
-      const payload = {
-        nome: formData.nome,
-        preco: parseFloat(formData.preco),
-        quantidade_estoque: parseInt(formData.quantidade_estoque),
-        imagem_url: formData.imagem_url,
-        // 🔒 Admin (franqueado): always force their own expositor_id
-        expositor_id: isRestrictedAdmin && userExpositorId ? userExpositorId : formData.expositor_id
-      };
-
-      if (editingProduct) {
-        const { error } = await supabase
-          .from('produtos')
-          .update(payload)
-          .eq('id', editingProduct.id);
-        
-        if (error) throw error;
-        toast.success('Produto atualizado com sucesso!');
-      } else {
-        const { error } = await supabase
-          .from('produtos')
-          .insert([payload]);
-        
-        if (error) throw error;
-        toast.success('Produto criado com sucesso!');
-      }
-
-      setIsModalOpen(false);
-      fetchInventory();
-    } catch (error: any) {
-      toast.error('Erro ao salvar produto: ' + error.message);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Tem certeza que deseja excluir este produto?')) return;
-    
-    try {
+      setAdjusting(productId);
       const { error } = await supabase
         .from('produtos')
-        .delete()
-        .eq('id', id);
-      
+        .update({ quantidade_estoque: newQty })
+        .eq('id', productId);
+
       if (error) throw error;
-      toast.success('Produto excluído!');
-      fetchInventory();
+
+      // Optimistic update
+      setProdutos((prev) =>
+        prev.map((p) => p.id === productId ? { ...p, quantidade_estoque: newQty } : p)
+      );
     } catch (error: any) {
-      toast.error('Erro ao excluir: ' + error.message);
+      toast.error('Erro ao ajustar estoque: ' + error.message);
+    } finally {
+      setAdjusting(null);
     }
+  };
+
+  // ── Filter ─────────────────────────────────────────────
+  const filtered = search
+    ? produtos.filter((p) => p.nome.toLowerCase().includes(search.toLowerCase()))
+    : produtos;
+
+  // Stock status helpers
+  const getStockStatus = (qty: number) => {
+    if (qty === 0) return { label: 'Esgotado', color: 'text-red-400', bg: 'bg-red-500', ring: 'ring-red-500/20' };
+    if (qty <= 3) return { label: 'Crítico', color: 'text-amber-400', bg: 'bg-amber-500', ring: 'ring-amber-500/20' };
+    if (qty <= 10) return { label: 'Baixo', color: 'text-yellow-400', bg: 'bg-yellow-500', ring: 'ring-yellow-500/20' };
+    return { label: 'OK', color: 'text-emerald-400', bg: 'bg-emerald-500', ring: 'ring-emerald-500/20' };
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
+      {/* ── Header ────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <p className="text-slate-400 text-sm">
+          Gerencie as quantidades de produtos em estoque.
+        </p>
+        <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-          <input 
-            type="text" 
-            placeholder="Buscar produtos..." 
-            className="w-full bg-[#1E293B] border border-slate-700 rounded-xl py-2 pl-10 pr-4 text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all"
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar produto..."
+            className="w-full bg-[#1E293B] border border-slate-700 rounded-xl py-2 pl-10 pr-4 text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all text-sm"
           />
         </div>
-        <button 
-          onClick={() => handleOpenModal()}
-          className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-xl font-medium transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Novo Produto
-        </button>
       </div>
 
-      <div className="bg-[#1E293B] rounded-2xl border border-slate-700 shadow-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="bg-slate-800/50 text-slate-400 text-sm uppercase tracking-wider">
-                <th className="px-6 py-4 font-semibold">Produto</th>
-                <th className="px-6 py-4 font-semibold">Preço</th>
-                <th className="px-6 py-4 font-semibold">Estoque</th>
-                <th className="px-6 py-4 font-semibold">Máquina</th>
-                <th className="px-6 py-4 font-semibold text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700/50 text-slate-300">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
-                    <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-500 opacity-50" />
-                    <p className="mt-2 text-slate-500">Carregando estoque...</p>
-                  </td>
-                </tr>
-              ) : produtos.length > 0 ? (
-                produtos.map((produto) => (
-                  <tr key={produto.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 overflow-hidden flex-shrink-0">
-                          {produto.imagem_url ? (
-                            <img src={produto.imagem_url} alt={produto.nome} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-slate-600">
-                              <Package className="w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
-                        <span className="font-medium text-white">{produto.nome}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="font-mono text-emerald-400">
-                        R$ {produto.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <span className={cn(
-                          "w-2 h-2 rounded-full",
-                          produto.quantidade_estoque > 5 ? "bg-emerald-500" : produto.quantidade_estoque > 0 ? "bg-amber-500" : "bg-red-500"
-                        )} />
-                        {produto.quantidade_estoque} unidades
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="text-slate-400 text-sm">
-                        {produto.expositores?.nome || 'N/A'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button 
-                          onClick={() => handleOpenModal(produto)}
-                          className="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-blue-400 transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(produto.id)}
-                          className="p-2 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-red-400 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
-                    Nenhum produto cadastrado.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
-          <div className="relative w-full max-w-lg bg-[#1E293B] border border-slate-700 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div className="p-6 border-b border-slate-700 flex items-center justify-between">
-              <h3 className="text-xl font-bold text-white">
-                {editingProduct ? 'Editar Produto' : 'Novo Produto'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-slate-800 rounded-full text-slate-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Nome do Produto</label>
-                <input 
-                  required
-                  type="text"
-                  value={formData.nome}
-                  onChange={(e) => setFormData({...formData, nome: e.target.value})}
-                  placeholder="Ex: Coca-Cola 350ml"
-                  className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-1">Preço (R$)</label>
-                  <input 
-                    required
-                    type="number"
-                    step="0.01"
-                    value={formData.preco}
-                    onChange={(e) => setFormData({...formData, preco: e.target.value})}
-                    placeholder="0,00"
-                    className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-1">Quantidade</label>
-                  <input 
-                    required
-                    type="number"
-                    value={formData.quantidade_estoque}
-                    onChange={(e) => setFormData({...formData, quantidade_estoque: e.target.value})}
-                    placeholder="0"
-                    className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">URL da Imagem</label>
-                <input 
-                  required
-                  type="url"
-                  value={formData.imagem_url}
-                  onChange={(e) => setFormData({...formData, imagem_url: e.target.value})}
-                  placeholder="https://exemplo.com/imagem.png"
-                  className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                />
-              </div>
-
-              {/* Expositor / Máquina — hidden for admin franqueados (auto-forced) */}
-              {!isRestrictedAdmin && (
-              <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Expositor / Máquina</label>
-                <select 
-                  required
-                  value={formData.expositor_id}
-                  onChange={(e) => setFormData({...formData, expositor_id: e.target.value})}
-                  className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 appearance-none"
-                >
-                  <option value="" disabled>Selecione uma máquina</option>
-                  {expositores.map(exp => (
-                    <option key={exp.id} value={exp.id}>{exp.nome}</option>
-                  ))}
-                </select>
-              </div>
-              )}
-
-              <div className="pt-4 flex gap-3">
-                <button 
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  type="submit"
-                  className="flex-1 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors shadow-lg shadow-blue-900/20"
-                >
-                  {editingProduct ? 'Salvar Alterações' : 'Criar Produto'}
-                </button>
-              </div>
-            </form>
+      {/* ── Stock summary cards ───────────────────────── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: 'Total', value: produtos.length, color: 'text-blue-400' },
+          { label: 'Em estoque', value: produtos.filter((p) => p.quantidade_estoque > 0).length, color: 'text-emerald-400' },
+          { label: 'Estoque baixo', value: produtos.filter((p) => p.quantidade_estoque > 0 && p.quantidade_estoque <= 3).length, color: 'text-amber-400' },
+          { label: 'Esgotados', value: produtos.filter((p) => p.quantidade_estoque === 0).length, color: 'text-red-400' },
+        ].map((stat) => (
+          <div key={stat.label} className="bg-[#1E293B] border border-slate-700 rounded-xl px-4 py-3">
+            <p className="text-[11px] text-slate-500 uppercase tracking-wider font-semibold">{stat.label}</p>
+            <p className={cn("text-2xl font-bold mt-0.5", stat.color)}>{stat.value}</p>
           </div>
-        </div>
-      )}
+        ))}
+      </div>
+
+      {/* ── Product list ──────────────────────────────── */}
+      <div className="bg-[#1E293B] rounded-2xl border border-slate-700 shadow-xl overflow-hidden">
+        {loading ? (
+          <div className="px-6 py-12 text-center">
+            <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-500 opacity-50" />
+            <p className="mt-2 text-slate-500">Carregando estoque...</p>
+          </div>
+        ) : filtered.length > 0 ? (
+          <div className="divide-y divide-slate-700/50">
+            {filtered.map((produto) => {
+              const status = getStockStatus(produto.quantidade_estoque);
+              const isAdj = adjusting === produto.id;
+
+              return (
+                <div key={produto.id} className="flex items-center gap-4 px-4 md:px-6 py-4 hover:bg-slate-800/30 transition-colors">
+                  {/* Product image + name */}
+                  <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 overflow-hidden shrink-0">
+                    {produto.imagem_url ? (
+                      <img src={produto.imagem_url} alt={produto.nome} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <ImageIcon className="w-4 h-4 text-slate-600" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-white truncate text-sm">{produto.nome}</p>
+                    {!isRestricted && produto.expositores?.nome && (
+                      <p className="text-[11px] text-slate-600 truncate">{produto.expositores.nome}</p>
+                    )}
+                  </div>
+
+                  {/* Stock status badge */}
+                  <div className={cn(
+                    "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border",
+                    status.color,
+                    `${status.ring} border-current/20`,
+                  )}>
+                    <span className={cn("w-1.5 h-1.5 rounded-full", status.bg)} />
+                    {status.label}
+                  </div>
+
+                  {/* Quantity adjuster */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => adjustStock(produto.id, -1)}
+                      disabled={isAdj || produto.quantidade_estoque === 0}
+                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-red-500/20 hover:text-red-400 text-slate-400 flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Remover 1 unidade"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+
+                    <div className={cn(
+                      "w-14 h-8 rounded-lg flex items-center justify-center font-mono text-sm font-bold",
+                      produto.quantidade_estoque === 0 ? "bg-red-500/10 text-red-400" :
+                      produto.quantidade_estoque <= 3 ? "bg-amber-500/10 text-amber-400" :
+                      "bg-slate-800 text-white"
+                    )}>
+                      {isAdj ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        produto.quantidade_estoque
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => adjustStock(produto.id, 1)}
+                      disabled={isAdj}
+                      className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-400 text-slate-400 flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                      title="Adicionar 1 unidade"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="px-6 py-12 text-center">
+            <Package className="w-10 h-10 text-slate-700 mx-auto mb-3" />
+            <p className="text-slate-500">
+              {search ? 'Nenhum produto encontrado para essa busca.' : 'Nenhum produto cadastrado. Crie produtos no módulo "Produtos".'}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
