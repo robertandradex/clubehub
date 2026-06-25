@@ -42,6 +42,8 @@ interface ExpositorConfig {
   precos_especiais_ativos: boolean;
   desconto_associado_pct: number;
   cashback_ativo: boolean;
+  // Pagamentos
+  infinitepay_handle: string;
   // Identidade
   nome_display: string;
   logo_url: string;
@@ -64,6 +66,7 @@ const defaultConfig: Omit<ExpositorConfig, 'expositor_id'> = {
   precos_especiais_ativos: false,
   desconto_associado_pct: 0,
   cashback_ativo: false,
+  infinitepay_handle: '',
   nome_display: '',
   logo_url: '',
   texto_institucional: '',
@@ -695,6 +698,39 @@ const ConfigModule = () => {
                 <p className="text-slate-500 text-sm">
                   Logs de comunicação MQTT, status do hardware e histórico de comandos estarão disponíveis em breve.
                 </p>
+              </div>
+
+              {/* ── InfiniteTag / Pagamentos ────────────── */}
+              <div className="bg-[#0F172A] border border-indigo-500/20 rounded-xl p-5 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                    <span className="text-lg">💳</span>
+                    Recebimento via InfinitePay
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Informe sua InfiniteTag para que os clientes paguem diretamente na sua conta.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-1">InfiniteTag (handle)</label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-400 text-sm font-mono">@</span>
+                    <input
+                      type="text"
+                      value={config?.infinitepay_handle || ''}
+                      onChange={(e) => updateConfig('infinitepay_handle', e.target.value.replace('@', '').trim())}
+                      placeholder="seuhandle"
+                      className={inputClass}
+                    />
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1.5">Ex: se sua tag é @joaopadaria, insira apenas <span className="font-mono text-slate-500">joaopadaria</span></p>
+                </div>
+                {config?.infinitepay_handle && (
+                  <div className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+                    <span>✓</span>
+                    <span>Configurado. Clientes pagarão para <strong>@{config.infinitepay_handle}</strong></span>
+                  </div>
+                )}
               </div>
 
               {/* QR Code Card */}

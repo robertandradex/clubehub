@@ -326,49 +326,50 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
   userId?: string | null;
 }) => {
   const { items, totalPrice, clearCart, removeItem } = useCart();
-  const [step, setStep] = useState<'summary' | 'pix' | 'success'>('summary');
+  const [step, setStep] = useState<'summary' | 'redirecting' | 'error'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSimulatePayment = async () => {
+  const handlePay = async () => {
     if (!expositorId || items.length === 0) return;
 
     try {
       setIsProcessing(true);
+      setStep('redirecting');
 
-      const salesToInsert: any[] = [];
-      items.forEach(item => {
-        for (let i = 0; i < item.quantity; i++) {
-          salesToInsert.push({
-            expositor_id: expositorId,
-            produto_id: item.id,
-            valor: item.preco,
-            status_pagamento: 'pendente',
-            usuario_id: userId || null
-          });
-        }
+      const payload = {
+        expositor_id: expositorId,
+        usuario_id: userId || null,
+        items: items.map((item) => ({
+          id: item.id,
+          nome: item.nome,
+          preco: item.preco,
+          quantity: item.quantity,
+        })),
+      };
+
+      const response = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
 
-      const { data: insertedData, error: insertError } = await supabase
-        .from('vendas')
-        .insert(salesToInsert)
-        .select();
+      const data = await response.json();
 
-      if (insertError) throw insertError;
-
-      if (insertedData && insertedData.length > 0) {
-        const idsToUpdate = insertedData.map(sale => sale.id);
-        const { error: updateError } = await supabase
-          .from('vendas')
-          .update({ status_pagamento: 'aprovado' })
-          .in('id', idsToUpdate);
-        if (updateError) throw updateError;
+      if (!response.ok || !data.checkout_url) {
+        throw new Error(data.error || 'Não foi possível gerar o link de pagamento.');
       }
-      
-      toast.success("Pagamento simulado com sucesso! Liberando a porta...");
-      setStep('success');
+
+      // Limpa o carrinho antes de redirecionar
+      clearCart();
+
+      // Redireciona para o checkout da InfinitePay
+      window.location.href = data.checkout_url;
+
     } catch (error: any) {
-      console.error('Erro ao processar venda:', error);
-      alert(`Erro ao processar pagamento: ${error.message}`);
+      console.error('[CheckoutModal] Erro:', error);
+      setErrorMsg(error.message || 'Erro ao processar pagamento. Tente novamente.');
+      setStep('error');
     } finally {
       setIsProcessing(false);
     }
@@ -391,8 +392,8 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl font-bold text-gray-800">
             {step === 'summary' && 'Sua Sacola'}
-            {step === 'pix' && 'Pagamento PIX'}
-            {step === 'success' && 'Sucesso!'}
+            {step === 'redirecting' && 'Processando...'}
+            {step === 'error' && 'Atenção'}
           </h2>
           <button onClick={onClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
             <X size={20} className="text-gray-600" />
@@ -437,63 +438,40 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
                 <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
               </div>
               <button
-                onClick={() => setStep('pix')}
-                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg"
+                onClick={handlePay}
+                disabled={isProcessing}
+                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
                 style={{ backgroundColor: BRAND }}
               >
-                Pagar com PIX
+                {isProcessing ? <><Loader2 className="w-5 h-5 animate-spin" /> Processando...</> : 'Pagar com PIX'}
               </button>
             </div>
           </div>
         )}
 
-        {step === 'pix' && (
-          <div className="flex flex-col items-center py-4">
-            <div className="bg-gray-50 p-6 rounded-2xl mb-6 border border-gray-100">
-              <QrCode size={180} className="text-gray-800" />
+        {step === 'redirecting' && (
+          <div className="flex flex-col items-center py-12 text-center">
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6" style={{ backgroundColor: `${BRAND}15` }}>
+              <Loader2 size={40} className="animate-spin" style={{ color: BRAND }} />
             </div>
-            <p className="text-center text-gray-500 mb-2 text-sm">Escaneie o código para pagar</p>
-            <p className="text-center text-2xl font-bold text-gray-900 mb-8">R$ {totalPrice().toFixed(2)}</p>
-            <button
-              onClick={handleSimulatePayment}
-              disabled={isProcessing}
-              className={cn(
-                "w-full py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2",
-                isProcessing
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "border-2 text-gray-800"
-              )}
-              style={!isProcessing ? { borderColor: BRAND, color: BRAND } : undefined}
-            >
-              {isProcessing ? (
-                <><Loader2 className="w-5 h-5 animate-spin" /> Processando...</>
-              ) : 'Simular Pagamento Aprovado'}
-            </button>
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Gerando link de pagamento...</h3>
+            <p className="text-gray-500 text-sm">Você será redirecionado para o pagamento em instantes.</p>
           </div>
         )}
 
-        {step === 'success' && (
+        {step === 'error' && (
           <div className="flex flex-col items-center py-8 text-center">
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', damping: 10, stiffness: 200 }}
-              className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6"
-            >
-              <CheckCircle2 size={48} className="text-green-600" />
-            </motion.div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">Pagamento Aprovado!</h3>
-            <p className="text-gray-500 mb-8 text-lg">A porta destravou. Pode retirar seus produtos.</p>
+            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
+              <X size={40} className="text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Não foi possível pagar</h3>
+            <p className="text-gray-500 mb-8 text-sm max-w-xs">{errorMsg}</p>
             <button
-              onClick={() => {
-                clearCart();
-                onClose();
-                setStep('summary');
-              }}
+              onClick={() => setStep('summary')}
               className="w-full text-white py-4 rounded-2xl font-bold text-lg"
               style={{ backgroundColor: BRAND }}
             >
-              Concluir
+              Tentar novamente
             </button>
           </div>
         )}
@@ -501,6 +479,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
     </motion.div>
   );
 };
+
 
 // ── Main Page Component ──────────────────────────────────
 const SmartExpositorPage = () => {
