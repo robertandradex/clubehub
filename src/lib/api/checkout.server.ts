@@ -61,8 +61,7 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
 
       if (!handle) {
         return {
-          error:
-            'Expositor não configurado para receber pagamentos. O administrador precisa informar a InfiniteTag em Configurações → Integrações.',
+          error: 'Handle da InfinitePay não configurado no painel deste expositor.',
         };
       }
 
@@ -118,10 +117,28 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
       });
 
       if (!ipResponse.ok) {
-        const errBody = await ipResponse.text();
-        console.error('[checkout.server] InfinitePay error:', ipResponse.status, errBody);
+        // Tenta extrair o motivo real de erro que a InfinitePay devolve no body
+        let ipErrorDetail = `HTTP ${ipResponse.status}`;
+        try {
+          const errBody = await ipResponse.json();
+          console.error('[checkout.server] InfinitePay error body:', errBody);
+          // A InfinitePay pode usar diferentes campos para a mensagem de erro
+          const detail =
+            errBody?.message ??
+            errBody?.error ??
+            errBody?.description ??
+            errBody?.errors?.[0]?.message ??
+            errBody?.errors?.[0] ??
+            JSON.stringify(errBody);
+          ipErrorDetail = `${ipResponse.status} – ${detail}`;
+        } catch {
+          // Body não é JSON, usa texto puro
+          const errText = await ipResponse.clone().text().catch(() => '');
+          console.error('[checkout.server] InfinitePay error text:', ipResponse.status, errText);
+          if (errText) ipErrorDetail = `${ipResponse.status} – ${errText.slice(0, 200)}`;
+        }
         return {
-          error: `Erro ao gerar link de pagamento (${ipResponse.status}). Tente novamente.`,
+          error: `Erro da InfinitePay: ${ipErrorDetail}`,
         };
       }
 

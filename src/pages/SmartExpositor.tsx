@@ -461,8 +461,12 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
             <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
               <X size={40} className="text-red-500" />
             </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Não foi possível pagar</h3>
-            <p className="text-gray-500 mb-8 text-sm max-w-xs">{errorMsg}</p>
+            <h3 className="text-xl font-bold text-gray-900 mb-3">Não foi possível pagar</h3>
+            {/* Detalhe técnico do erro — fácil de ler e copiar */}
+            <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-8 text-left">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Motivo do erro</p>
+              <p className="text-sm text-slate-600 leading-relaxed break-words">{errorMsg}</p>
+            </div>
             <button
               onClick={() => setStep('summary')}
               className="w-full text-white py-4 rounded-2xl font-bold text-lg"
