@@ -443,7 +443,9 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
                 className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
                 style={{ backgroundColor: BRAND }}
               >
-                {isProcessing ? <><Loader2 className="w-5 h-5 animate-spin" /> Processando...</> : 'Pagar com PIX'}
+                {isProcessing
+                  ? <><Loader2 className="w-5 h-5 animate-spin" /> Iniciando pagamento seguro...</>
+                  : <><Lock className="w-5 h-5" /> FINALIZAR PAGAMENTO</>}
               </button>
             </div>
           </div>
@@ -487,6 +489,7 @@ const SmartExpositorPage = () => {
   const { items, addItem, totalItems, totalPrice } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [showPaymentSuccess, setShowPaymentSuccess] = useState(false);
   
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [expositor, setExpositor] = useState<Expositor | null>(null);
@@ -501,6 +504,23 @@ const SmartExpositorPage = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // ── Detect ?sucesso=true on return from InfinitePay ───────────────────
+  const { clearCart: clearCartOnReturn } = useCart();
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('sucesso') === 'true') {
+      // 1. Show success overlay
+      setShowPaymentSuccess(true);
+      // 2. Clear the cart
+      clearCartOnReturn();
+      // 3. Remove the query param so F5 won’t re-trigger
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Auth check ─────────────────────────────────────────
   useEffect(() => {
@@ -676,6 +696,60 @@ const SmartExpositorPage = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-28">
+
+      {/* ── Payment Success Overlay (return from InfinitePay) ─── */}
+      <AnimatePresence>
+        {showPaymentSuccess && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ type: 'spring', damping: 20, stiffness: 200 }}
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-8 text-center"
+            style={{ background: 'linear-gradient(145deg, #064e3b 0%, #065f46 60%, #047857 100%)' }}
+          >
+            {/* Pulsing ring */}
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', damping: 10, stiffness: 150, delay: 0.1 }}
+              className="relative mb-8"
+            >
+              <div className="absolute inset-0 rounded-full bg-emerald-400/30 animate-ping" />
+              <div className="w-28 h-28 rounded-full bg-emerald-400/20 border-4 border-emerald-300/50 flex items-center justify-center relative">
+                <CheckCircle2 size={56} className="text-emerald-300" />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.25 }}
+            >
+              <p className="text-emerald-300 text-sm font-semibold uppercase tracking-widest mb-3">
+                ✓ Pagamento Confirmado
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight mb-4">
+                Pagamento Aprovado!
+              </h2>
+              <p className="text-emerald-100 text-lg leading-relaxed max-w-sm">
+                A porta do expositor foi destravada.<br />Pode retirar seus produtos. 🛍️
+              </p>
+            </motion.div>
+
+            <motion.button
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.45 }}
+              onClick={() => setShowPaymentSuccess(false)}
+              className="mt-10 bg-white text-emerald-700 font-bold px-10 py-4 rounded-2xl text-base shadow-xl active:scale-95 transition-transform"
+            >
+              Continuar navegando
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ── Compact Header ──────────────────────────── */}
       <header className="bg-white sticky top-0 z-30 border-b border-gray-100 shadow-sm">
         <div className="px-4 py-3">
