@@ -88,27 +88,30 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
       }
 
       // ── 4. Monta e envia o payload para a InfinitePay ─────────────────────
-      // A origin vem do header da request atual (injeto via window em dev,
-      // e via request context em prod). Como createServerFn não expõe o Request
-      // diretamente, usamos a env ou uma variável de configuração pública.
-      const origin =
+      // A origin é lida da env — sem trailing slash para evitar barras duplas.
+      const rawOrigin =
         process.env.VITE_APP_URL ??
         process.env.NEXT_PUBLIC_SITE_URL ??
         'https://clubehub.vercel.app';
 
+      // Remove trailing slash uma vez; concatenações abaixo usam '/' explícito.
+      const origin = rawOrigin.replace(/\/$/, '');
+
+      // Contrato estrito da InfinitePay — apenas description, price (centavos) e quantity.
+      // NÃO incluir: id, name, nome, imagem_url, unit_price ou qualquer campo extra.
       const infinitePayPayload = {
         handle,
-        items: items.flatMap((item) =>
-          Array.from({ length: item.quantity }, () => ({
-            name: item.nome,
-            quantity: 1,
-            unit_price: Math.round(item.preco * 100), // centavos
-          })),
-        ),
+        items: items.map((item) => ({
+          description: item.nome,                          // campo exato da API
+          price: Math.round(item.preco * 100),            // inteiro em centavos
+          quantity: Math.round(item.quantity),            // inteiro
+        })),
         order_nsu: venda.id,
         webhook_url: `${origin}/api/webhooks/infinitepay`,
         redirect_url: `${origin}/e/${expositor.device_id}?sucesso=true`,
       };
+
+      console.log('[checkout.server] Payload InfinitePay:', JSON.stringify(infinitePayPayload));
 
       const ipResponse = await fetch('https://api.checkout.infinitepay.io/links', {
         method: 'POST',
@@ -117,29 +120,42 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
       });
 
       if (!ipResponse.ok) {
-        // Tenta extrair o motivo real de erro que a InfinitePay devolve no body
+        // Extrai o motivo real que a InfinitePay devolve no body
         let ipErrorDetail = `HTTP ${ipResponse.status}`;
         try {
           const errBody = await ipResponse.json();
-          console.error('[checkout.server] InfinitePay error body:', errBody);
-          // A InfinitePay pode usar diferentes campos para a mensagem de erro
-          const detail =
-            errBody?.message ??
-            errBody?.error ??
-            errBody?.description ??
-            errBody?.errors?.[0]?.message ??
-            errBody?.errors?.[0] ??
-            JSON.stringify(errBody);
+          console.error('[checkout.server] InfinitePay error body:', JSON.stringify(errBody));
+
+          // Tenta extrair a mensagem de erro com cobertura dos formatos mais comuns
+          let detail: string;
+          if (Array.isArray(errBody?.errors) && errBody.errors.length > 0) {
+            // Formato: { errors: [ { field: "x", message: "y" } ] }
+            // ou      { errors: [ "mensagem" ] }
+            detail = errBody.errors
+              .map((e: unknown) =>
+                typeof e === 'string'
+                  ? e
+                  : typeof e === 'object' && e !== null
+                    ? Object.values(e).join(': ')
+                    : String(e),
+              )
+              .join('; ');
+          } else {
+            detail =
+              errBody?.message ??
+              errBody?.error ??
+              errBody?.description ??
+              JSON.stringify(errBody);
+          }
+
           ipErrorDetail = `${ipResponse.status} – ${detail}`;
         } catch {
-          // Body não é JSON, usa texto puro
+          // Body não é JSON — usa texto puro (truncado)
           const errText = await ipResponse.clone().text().catch(() => '');
           console.error('[checkout.server] InfinitePay error text:', ipResponse.status, errText);
-          if (errText) ipErrorDetail = `${ipResponse.status} – ${errText.slice(0, 200)}`;
+          if (errText) ipErrorDetail = `${ipResponse.status} – ${errText.slice(0, 300)}`;
         }
-        return {
-          error: `Erro da InfinitePay: ${ipErrorDetail}`,
-        };
+        return { error: `Erro da InfinitePay: ${ipErrorDetail}` };
       }
 
       const ipData = await ipResponse.json();
@@ -147,7 +163,7 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
         ipData?.url ?? ipData?.checkout_url ?? ipData?.link ?? '';
 
       if (!checkoutUrl) {
-        console.error('[checkout.server] InfinitePay sem URL:', ipData);
+        console.error('[checkout.server] InfinitePay sem URL:', JSON.stringify(ipData));
         return { error: 'InfinitePay não retornou uma URL de pagamento válida.' };
       }
 
@@ -158,3 +174,4 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
       return { error: 'Erro interno. Tente novamente em alguns instantes.' };
     }
   });
+
