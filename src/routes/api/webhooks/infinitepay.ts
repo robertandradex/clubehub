@@ -1,84 +1,121 @@
 import { createAPIFileRoute } from '@tanstack/start/api';
 import { createClient } from '@supabase/supabase-js';
 
-// ── Supabase admin client (service role — pode fazer UPDATE sem RLS) ─────────
-const supabaseAdmin = createClient(
-  process.env.VITE_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Extrai o order_nsu do payload cobrindo todos os formatos documentados e observados. */
+function extractOrderId(body: Record<string, unknown>): string | undefined {
+  return (
+    (body?.order_nsu as string | undefined) ??
+    (body?.nsu as string | undefined) ??
+    ((body?.order as Record<string, unknown>)?.nsu as string | undefined) ??
+    ((body?.transaction as Record<string, unknown>)?.order_nsu as string | undefined) ??
+    ((body?.transaction as Record<string, unknown>)?.nsu as string | undefined) ??
+    ((body?.payment as Record<string, unknown>)?.order_nsu as string | undefined)
+  );
+}
+
+/** Extrai o status de pagamento cobrindo as variações conhecidas da InfinitePay. */
+function extractStatus(body: Record<string, unknown>): string {
+  return (
+    (body?.status as string) ??
+    (body?.payment_status as string) ??
+    ((body?.transaction as Record<string, unknown>)?.status as string) ??
+    ((body?.payment as Record<string, unknown>)?.status as string) ??
+    ''
+  );
+}
+
+const APPROVED_STATUSES = new Set([
+  'approved', 'paid', 'succeeded', 'captured',
+  'authorized', 'complete', 'completed',
+]);
+
+// ── Route ─────────────────────────────────────────────────────────────────────
 
 export const APIRoute = createAPIFileRoute('/api/webhooks/infinitepay')({
   POST: async ({ request }) => {
+    // ── 1. Parse do payload ─────────────────────────────────────────────────
+    let body: Record<string, unknown>;
     try {
-      const body = await request.json();
-
-      // A InfinitePay envia o order_nsu no payload do webhook.
-      // O campo exato pode variar conforme a versão da API — cobrimos os mais comuns.
-      const orderId: string | undefined =
-        body?.order_nsu ??
-        body?.order?.nsu ??
-        body?.nsu ??
-        body?.transaction?.order_nsu;
-
-      const paymentStatus: string | undefined =
-        body?.status ??
-        body?.payment_status ??
-        body?.transaction?.status;
-
-      console.log('[webhook/infinitepay] Recebido:', { orderId, paymentStatus, body });
-
-      if (!orderId) {
-        // Não temos o ID da venda — logar e retornar 200 para não reprocessar.
-        console.warn('[webhook/infinitepay] order_nsu ausente no payload:', body);
-        return new Response(JSON.stringify({ received: true, warning: 'order_nsu not found in payload' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // Só processa se o status indica pagamento aprovado.
-      // A InfinitePay pode enviar 'approved', 'paid', 'succeeded' — normalizamos.
-      const isApproved = ['approved', 'paid', 'succeeded', 'captured', 'authorized'].includes(
-        (paymentStatus || '').toLowerCase()
-      );
-
-      if (!isApproved) {
-        console.log('[webhook/infinitepay] Status não aprovado, ignorando:', paymentStatus);
-        return new Response(JSON.stringify({ received: true, processed: false }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // ── Atualiza a venda para 'aprovado' ──────────────────────────────────
-      // Isso aciona o Database Webhook do Supabase que dispara o relé do hardware.
-      const { error } = await supabaseAdmin
-        .from('vendas')
-        .update({ status_pagamento: 'aprovado' })
-        .eq('id', orderId);
-
-      if (error) {
-        console.error('[webhook/infinitepay] Erro ao atualizar venda:', error);
-        // Retornamos 500 para que a InfinitePay retente o webhook
-        return new Response(
-          JSON.stringify({ error: 'Erro ao processar pagamento.' }),
-          { status: 500, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-
-      console.log('[webhook/infinitepay] Venda aprovada com sucesso:', orderId);
+      body = await request.json();
+    } catch {
+      console.error('Webhook InfinitePay: payload não é JSON válido');
+      // Retorna 200 para evitar loop de retentativas com payload corrompido
       return new Response(
-        JSON.stringify({ received: true, processed: true, order_id: orderId }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-
-    } catch (err: any) {
-      console.error('[webhook/infinitepay] Erro inesperado:', err);
-      // Retorna 200 para evitar reprocessamento infinito de payloads malformados
-      return new Response(
-        JSON.stringify({ received: true, error: 'Parse error' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ received: true, error: 'invalid_json' }),
+        { status: 200, headers: JSON_HEADERS },
       );
     }
+
+    // ── 2. Log de rastreamento (visível no painel da Vercel) ────────────────
+    console.log('Webhook InfinitePay Recebido:', JSON.stringify(body));
+
+    // ── 3. Extração flexível dos campos críticos ────────────────────────────
+    const orderId = extractOrderId(body);
+    const rawStatus = extractStatus(body);
+    const isApproved = APPROVED_STATUSES.has(rawStatus.toLowerCase());
+
+    console.log('Webhook InfinitePay — order_nsu:', orderId, '| status:', rawStatus, '| aprovado:', isApproved);
+
+    if (!orderId) {
+      console.warn('Webhook InfinitePay: order_nsu ausente no payload. Ignorando.');
+      return new Response(
+        JSON.stringify({ received: true, warning: 'order_nsu_not_found' }),
+        { status: 200, headers: JSON_HEADERS },
+      );
+    }
+
+    if (!isApproved) {
+      console.log('Webhook InfinitePay: status não aprovado, nada a fazer:', rawStatus);
+      return new Response(
+        JSON.stringify({ received: true, processed: false, status: rawStatus }),
+        { status: 200, headers: JSON_HEADERS },
+      );
+    }
+
+    // ── 4. Instancia o client com service role DENTRO do handler ────────────
+    // CRÍTICO: process.env deve ser lido per-request (nunca em module scope)
+    // em ambientes serverless/edge — valores no module scope podem ser undefined.
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error('Erro no Update Supabase: variáveis de ambiente VITE_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausentes no runtime.');
+      // Retorna 200 para não gerar loop — esse é um erro de config, não de payload
+      return new Response(
+        JSON.stringify({ received: true, error: 'server_config_missing' }),
+        { status: 200, headers: JSON_HEADERS },
+      );
+    }
+
+    // Instancia com service_role → bypassa RLS completamente
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false },
+    });
+
+    // ── 5. UPDATE na tabela vendas → aciona Database Webhook → relé do hardware
+    const { error } = await supabase
+      .from('vendas')
+      .update({ status_pagamento: 'aprovado' })
+      .eq('order_nsu', orderId);
+
+    if (error) {
+      // Log detalhado para o painel da Vercel
+      console.error('Erro no Update Supabase:', JSON.stringify(error));
+      // Retorna 200 (não 500) para que a InfinitePay NÃO retente em loop
+      return new Response(
+        JSON.stringify({ received: true, processed: false, error: 'supabase_update_failed' }),
+        { status: 200, headers: JSON_HEADERS },
+      );
+    }
+
+    console.log('Webhook InfinitePay: venda aprovada com sucesso. order_id:', orderId);
+    return new Response(
+      JSON.stringify({ received: true, processed: true, order_id: orderId }),
+      { status: 200, headers: JSON_HEADERS },
+    );
   },
 });
