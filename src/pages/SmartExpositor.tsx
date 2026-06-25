@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { useParams, Link } from '@tanstack/react-router';
-import { generateInfinitePayCheckout } from '@/lib/api/checkout.server';
+import { generateInfinitePayCheckout, verifyInfinitePayTransaction } from '@/lib/api/checkout.server';
 import {
   Star,
   CheckCircle2,
@@ -489,6 +489,7 @@ const SmartExpositorPage = () => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [showPaymentSuccess, setShowPaymentSuccess] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [expositor, setExpositor] = useState<Expositor | null>(null);
@@ -509,14 +510,45 @@ const SmartExpositorPage = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    
     if (params.get('sucesso') === 'true') {
-      // 1. Show success overlay
-      setShowPaymentSuccess(true);
-      // 2. Clear the cart
-      clearCartOnReturn();
-      // 3. Remove the query param so F5 won’t re-trigger
-      const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, '', cleanUrl);
+      const orderNsu = params.get('order_nsu');
+      const transactionNsu = params.get('transaction_nsu');
+      const slug = params.get('slug') || params.get('invoice_slug');
+      const handle = params.get('handle');
+
+      if (orderNsu && transactionNsu && handle) {
+        setIsVerifyingPayment(true);
+        verifyInfinitePayTransaction({
+          data: {
+            order_nsu: orderNsu,
+            transaction_nsu: transactionNsu,
+            invoice_slug: slug || '',
+            handle: handle
+          }
+        }).then((result) => {
+          setIsVerifyingPayment(false);
+          if (result.success && result.paid) {
+            setShowPaymentSuccess(true);
+            clearCartOnReturn();
+          } else {
+            toast.error('Pagamento ainda não confirmado ou falhou.');
+          }
+        }).catch((err) => {
+          setIsVerifyingPayment(false);
+          console.error(err);
+          toast.error('Erro ao verificar o pagamento.');
+        }).finally(() => {
+          const cleanUrl = window.location.pathname;
+          window.history.replaceState({}, '', cleanUrl);
+        });
+      } else {
+        // Fallback case sem parmetros completos
+        setShowPaymentSuccess(true);
+        clearCartOnReturn();
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -695,6 +727,24 @@ const SmartExpositorPage = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-28">
+
+      {/* ── Payment Verification Overlay ───────────────────────── */}
+      <AnimatePresence>
+        {isVerifyingPayment && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center"
+          >
+            <div className="bg-white p-8 rounded-3xl flex flex-col items-center max-w-sm w-full shadow-2xl">
+              <Loader2 size={48} className="text-emerald-500 animate-spin mb-4" />
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Verificando pagamento</h3>
+              <p className="text-gray-500 text-sm">Validando a transação junto ao banco. Aguarde um instante...</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Payment Success Overlay (return from InfinitePay) ─── */}
       <AnimatePresence>

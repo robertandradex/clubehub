@@ -108,7 +108,7 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
         })),
         order_nsu: venda.id,
         webhook_url: `${origin}/api/webhooks/infinitepay`,
-        redirect_url: `${origin}/e/${expositor.device_id}?sucesso=true`,
+        redirect_url: `${origin}/e/${expositor.device_id}?sucesso=true&handle=${handle}`,
       };
 
       console.log('[checkout.server] Payload InfinitePay:', JSON.stringify(infinitePayPayload));
@@ -172,6 +172,64 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
       const message = err instanceof Error ? err.message : String(err);
       console.error('[checkout.server] Erro inesperado:', message);
       return { error: 'Erro interno. Tente novamente em alguns instantes.' };
+    }
+  });
+
+// ── 5. Verificação Server-side Segura (Polling) ─────────────────────────────
+const VerifyPaymentSchema = z.object({
+  order_nsu: z.string(),
+  transaction_nsu: z.string(),
+  invoice_slug: z.string(),
+  handle: z.string(),
+});
+
+export const verifyInfinitePayTransaction = createServerFn({ method: 'POST' })
+  .inputValidator(VerifyPaymentSchema)
+  .handler(async ({ data }) => {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error('[verifyInfinitePayTransaction] Variáveis do Supabase ausentes.');
+      return { error: 'Configuração de servidor incompleta.' };
+    }
+
+    try {
+      // 1. Faz polling seguro direto contra a InfinitePay usando os 4 dados requeridos
+      const response = await fetch('https://api.checkout.infinitepay.io/payment_check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+
+      if (!response.ok) {
+        console.error('[verifyInfinitePayTransaction] Falha na API InfinitePay:', response.status);
+        return { error: 'Falha ao consultar banco.' };
+      }
+
+      const result = await response.json();
+      console.log(`[verifyInfinitePayTransaction] Resultado:`, JSON.stringify(result));
+
+      // 2. Se a transação foi paga, validamos usando Bypass de RLS
+      if (result.paid === true) {
+        const supabase = createClient(supabaseUrl, serviceRoleKey);
+        
+        const { error: updateError } = await supabase
+          .from('vendas')
+          .update({ status_pagamento: 'aprovado' })
+          .eq('id', data.order_nsu);
+          
+        if (updateError) {
+            console.error('[verifyInfinitePayTransaction] Erro ao atualizar Supabase:', updateError);
+            return { error: 'Falha ao atualizar o status do pedido.' };
+        }
+        return { success: true, paid: true };
+      }
+
+      return { success: true, paid: false };
+    } catch (err: any) {
+      console.error('[verifyInfinitePayTransaction] Erro fatal:', err);
+      return { error: 'Erro inesperado ao consultar pagamento.' };
     }
   });
 
