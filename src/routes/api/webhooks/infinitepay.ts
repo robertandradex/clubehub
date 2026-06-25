@@ -33,6 +33,12 @@ const APPROVED_STATUSES = new Set([
   'authorized', 'complete', 'completed',
 ]);
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidUUID(id: string): boolean {
+  return UUID_REGEX.test(id);
+}
+
 // ── Route ─────────────────────────────────────────────────────────────────────
 
 export const APIRoute = createAPIFileRoute('/api/webhooks/infinitepay')({
@@ -60,10 +66,10 @@ export const APIRoute = createAPIFileRoute('/api/webhooks/infinitepay')({
 
     console.log('Webhook InfinitePay — order_nsu:', orderId, '| status:', rawStatus, '| aprovado:', isApproved);
 
-    if (!orderId) {
-      console.warn('Webhook InfinitePay: order_nsu ausente no payload. Ignorando.');
+    if (!orderId || !isValidUUID(orderId)) {
+      console.warn(`Webhook InfinitePay: order_nsu inválido ou ausente no payload (recebido: ${orderId}). Ignorando.`);
       return new Response(
-        JSON.stringify({ received: true, warning: 'order_nsu_not_found' }),
+        JSON.stringify({ received: true, warning: 'invalid_or_missing_order_id_uuid' }),
         { status: 200, headers: JSON_HEADERS },
       );
     }
@@ -100,7 +106,7 @@ export const APIRoute = createAPIFileRoute('/api/webhooks/infinitepay')({
     const { error } = await supabase
       .from('vendas')
       .update({ status_pagamento: 'aprovado' })
-      .eq('order_nsu', orderId);
+      .eq('id', orderId);
 
     if (error) {
       // Log detalhado para o painel da Vercel
