@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { useParams, Link } from '@tanstack/react-router';
+import { generateInfinitePayCheckout } from '@/lib/api/checkout.server';
 import {
   Star,
   CheckCircle2,
@@ -337,34 +338,28 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
       setIsProcessing(true);
       setStep('redirecting');
 
-      const payload = {
-        expositor_id: expositorId,
-        usuario_id: userId || null,
-        items: items.map((item) => ({
-          id: item.id,
-          nome: item.nome,
-          preco: item.preco,
-          quantity: item.quantity,
-        })),
-      };
-
-      const response = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const result = await generateInfinitePayCheckout({
+        data: {
+          expositor_id: expositorId,
+          usuario_id: userId ?? null,
+          items: items.map((item) => ({
+            id: item.id,
+            nome: item.nome,
+            preco: item.preco,
+            quantity: item.quantity,
+          })),
+        },
       });
 
-      const data = await response.json();
-
-      if (!response.ok || !data.checkout_url) {
-        throw new Error(data.error || 'Não foi possível gerar o link de pagamento.');
+      if (result.error || !result.checkout_url) {
+        throw new Error(result.error ?? 'Não foi possível gerar o link de pagamento.');
       }
 
       // Limpa o carrinho antes de redirecionar
       clearCart();
 
       // Redireciona para o checkout da InfinitePay
-      window.location.href = data.checkout_url;
+      window.location.href = result.checkout_url;
 
     } catch (error: any) {
       console.error('[CheckoutModal] Erro:', error);
