@@ -8,8 +8,9 @@ Substituir o fluxo simulado da InfinitePay pelo Checkout Transparente (Pix) do M
 ### 1. Frontend (`src/pages/SmartExpositor.tsx`)
 - **Modal de Checkout Refatorado**: Máquina de estados com 5 passos (`summary`, `generating`, `qrcode`, `expired`, `error`).
 - **QR Code em Tela**: Exibe a imagem Base64 gerada pela API do Mercado Pago e um botão nativo de "Copiar Código Pix".
+- **Cronômetro Regressivo (UX)**: Cronômetro nativo de 10 minutos adicionado ao topo da tela do QR Code, informando o usuário visualmente sobre o tempo restante.
 - **Polling Ativo**: Verifica a tabela `vendas` a cada 3 segundos via frontend.
-- **Tratamento de Expiração**: Interrompe o polling automaticamente se o status mudar para `cancelado` (10 minutos de validade) e exibe uma tela de aviso com a opção "Tentar Novamente".
+- **Tratamento de Expiração**: Interrompe o polling automaticamente se o status mudar para `cancelado` (10 minutos de validade) ou se o cronômetro local zerar, exibindo uma tela de aviso com a opção "Tentar Novamente". Layout responsivo para celular corrigido (box amarelo legível sem quebra de flexbox).
 
 ### 2. Backend (`src/lib/api/checkout.server.ts`)
 - **Nova Server Function (`createMercadoPagoPix`)**: Gera a cobrança direto no endpoint `/v1/payments`.
@@ -59,7 +60,8 @@ Com a expiração do Mercado Pago consertada, o foco agora é:
 ---
 
 ## 📜 Histórico Recente de Commits
-- `76c52b8`: fix(pix): corrige formato do date_of_expiration rejeitado pelo Mercado Pago
+- **(Refinamento de UX)**: Corrige layout flex do box de expiração no mobile e adiciona cronômetro regressivo na tela do QR Code Pix.
+- `75ef5f4`: fix(pix): constroi data de expiracao matematicamente em fuso local (-03:00)
 - `9695d1a`: fix(pix): adiciona token TEST como fallback explicito para destravar producao
 - `2bbaa6e`: fix(env): leitura robusta de env vars com trim() e fallback para globalThis.__env
 - `83ad93a`: feat(security): producao-ready Pix — HMAC webhook, expiracao 10min, tela de expirado

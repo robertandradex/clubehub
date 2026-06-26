@@ -455,7 +455,31 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
   const [qrCode, setQrCode] = useState('');
   const [vendaId, setVendaId] = useState('');
   const [copied, setCopied] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(600); // 10 minutos
   const pollingRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Efeito do cronômetro (Countdown)
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setInterval>;
+    if (step === 'qrcode') {
+      setTimeLeft(600); // reinicia em 10 min sempre que abrir o qr code
+      timer = setInterval(() => {
+        setTimeLeft((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            // Se o tempo esgotou localmente, forçamos a tela de expirado
+            setStep('expired');
+            if (pollingRef.current) clearInterval(pollingRef.current);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [step]);
 
   // Para o polling quando o componente desmonta
   React.useEffect(() => {
@@ -641,6 +665,12 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
         {/* ── QR CODE ──────────────────────────────────── */}
         {step === 'qrcode' && (
           <div className="flex flex-col items-center">
+            {/* Cronômetro */}
+            <div className="bg-orange-50 border border-orange-200 text-orange-700 px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 mb-4 shadow-sm">
+              <Clock size={16} className="text-orange-500" />
+              Expira em {Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}
+            </div>
+
             {/* Instrução */}
             <p className="text-sm text-gray-500 mb-4 text-center">
               Escaneie o QR Code ou copie o código abaixo no seu app de banco.
@@ -687,12 +717,14 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
             <p className="text-sm text-gray-500 mb-2 max-w-xs leading-relaxed">
               O QR Code é válido por <strong>10 minutos</strong>. O tempo esgotou antes de confirmarmos o pagamento.
             </p>
-            <div className="w-full bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-8">
-              <p className="text-xs text-amber-700 flex items-start gap-2">
-                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
-                Se você já pagou, aguarde alguns minutos — o banco pode processar com atraso.
-                Se não, clique em <strong>Tentar Novamente</strong> para gerar um novo código.
-              </p>
+            <div className="w-full bg-amber-50 border border-amber-200 rounded-xl px-4 py-4 mb-8 text-left">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0 text-amber-500" />
+                <p className="text-sm text-amber-800 leading-relaxed">
+                  Se você já pagou, aguarde alguns minutos — o banco pode processar com atraso.<br />
+                  Se não, clique em <strong className="font-bold">Tentar Novamente</strong> para gerar um novo código.
+                </p>
+              </div>
             </div>
             <button
               onClick={handleRetry}
