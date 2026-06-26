@@ -139,15 +139,23 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [nome, setNome] = useState('');
+  const [telefone, setTelefone] = useState('');
   const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
 
+  const formatPhone = (v: string) => {
+    const digits = v.replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 7) return `(${digits.slice(0,2)}) ${digits.slice(2)}`;
+    return `(${digits.slice(0,2)}) ${digits.slice(2,7)}-${digits.slice(7)}`;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Validação básica local antes do request
     if (!email || !password) {
       toast.error('Preencha o e-mail e a senha.');
       return;
@@ -156,9 +164,16 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
       toast.error('A senha deve ter pelo menos 6 caracteres.');
       return;
     }
-    if (mode === 'register' && !nome) {
-      toast.error('Preencha o seu nome.');
-      return;
+    if (mode === 'register') {
+      if (!nome) { toast.error('Preencha o seu nome.'); return; }
+      if (!telefone || telefone.replace(/\D/g, '').length < 10) {
+        toast.error('Digite um WhatsApp válido (com DDD).');
+        return;
+      }
+      if (password !== confirmPassword) {
+        toast.error('As senhas não coincidem.');
+        return;
+      }
     }
 
     setLoading(true);
@@ -167,7 +182,6 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
-          // Mapeamento de mensagens amigáveis
           if (error.message.includes('Invalid login credentials')) {
             throw new Error('E-mail ou senha incorretos.');
           }
@@ -176,11 +190,12 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
         toast.success('Login realizado com sucesso!');
         onClose();
       } else {
+        const phoneClean = telefone.replace(/\D/g, '');
         const { data, error } = await supabase.auth.signUp({ 
           email, 
           password,
           options: {
-            data: { nome }
+            data: { nome, telefone: phoneClean }
           }
         });
         if (error) {
@@ -193,8 +208,9 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
         if (data.user) {
           await supabase.from('profiles').upsert({
             id: data.user.id,
-            nome: nome,
-            role: 'cliente'
+            nome,
+            telefone: phoneClean,
+            role: 'cliente',
           });
         }
         
@@ -202,7 +218,6 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
         onClose();
       }
     } catch (err: any) {
-      // Exibe Toast vermelho e claro
       toast.error(err.message || 'Erro na autenticação. Tente novamente.');
       console.error('Erro de Auth:', err);
     } finally {
@@ -271,13 +286,21 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden"
+                  className="overflow-hidden space-y-3"
                 >
                   <input
                     type="text"
                     placeholder="Seu nome completo"
                     value={nome}
                     onChange={(e) => setNome(e.target.value)}
+                    className={inputClass}
+                    required={mode === 'register'}
+                  />
+                  <input
+                    type="tel"
+                    placeholder="WhatsApp com DDD (ex: 61999999999)"
+                    value={telefone}
+                    onChange={(e) => setTelefone(formatPhone(e.target.value))}
                     className={inputClass}
                     required={mode === 'register'}
                   />
@@ -303,6 +326,27 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
               minLength={6}
             />
 
+            <AnimatePresence mode="wait">
+              {mode === 'register' && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <input
+                    type="password"
+                    placeholder="Confirme sua senha"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className={inputClass}
+                    required={mode === 'register'}
+                    minLength={6}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             <button
               type="submit"
               disabled={loading}
@@ -318,22 +362,94 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
   );
 };
 
+// ── Phone Modal (Guest Checkout) ──────────────────────────
+const PhoneModal = ({ isOpen, onClose, onConfirm }: {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: (phone: string) => void;
+}) => {
+  const [phone, setPhone] = useState('');
+
+  const formatPhone = (v: string) => {
+    const d = v.replace(/\D/g, '').slice(0, 11);
+    if (d.length <= 2) return d;
+    if (d.length <= 7) return `(${d.slice(0,2)}) ${d.slice(2)}`;
+    return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+  };
+
+  const handleConfirm = () => {
+    const clean = phone.replace(/\D/g, '');
+    if (clean.length < 10) {
+      toast.error('Digite um WhatsApp válido com DDD.');
+      return;
+    }
+    onConfirm(clean);
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <motion.div
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+      />
+      <motion.div
+        initial={{ y: '100%', opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: '100%', opacity: 0 }}
+        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+        className="relative w-full max-w-sm bg-white rounded-t-[32px] sm:rounded-3xl shadow-2xl p-6 pb-8 mt-auto sm:mt-0"
+      >
+        <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-5 sm:hidden" />
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: `${BRAND}15` }}>
+            <span className="text-xl">📱</span>
+          </div>
+          <div>
+            <h3 className="font-bold text-gray-900 text-lg leading-tight">Digite seu WhatsApp:</h3>
+            <p className="text-gray-400 text-xs">Para receber a confirmação do pedido</p>
+          </div>
+        </div>
+        <input
+          type="tel"
+          inputMode="numeric"
+          placeholder="(XX) XXXXX-XXXX"
+          value={phone}
+          onChange={(e) => setPhone(formatPhone(e.target.value))}
+          autoFocus
+          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-gray-900 text-lg font-semibold tracking-widest placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-red-500/50 transition-all mb-4"
+        />
+        <button
+          onClick={handleConfirm}
+          className="w-full py-4 rounded-2xl font-bold text-white text-base shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+          style={{ backgroundColor: BRAND }}
+        >
+          <Lock className="w-4 h-4" /> Continuar para o Pagamento
+        </button>
+      </motion.div>
+    </div>
+  );
+};
+
 
 // ── Checkout Modal ───────────────────────────────────────
-const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
+const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone }: {
   isOpen: boolean;
   onClose: () => void;
   expositorId: string | undefined;
   userId?: string | null;
+  userPhone?: string | null;
 }) => {
   const { items, totalPrice, clearCart, removeItem } = useCart();
   const [step, setStep] = useState<'summary' | 'redirecting' | 'error'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
 
-  const handlePay = async () => {
+  const executeCheckout = async (phone?: string) => {
     if (!expositorId || items.length === 0) return;
-
     try {
       setIsProcessing(true);
       setStep('redirecting');
@@ -342,6 +458,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
         data: {
           expositor_id: expositorId,
           usuario_id: userId ?? null,
+          phone: phone ?? undefined,
           items: items.map((item) => ({
             id: item.id,
             nome: item.nome,
@@ -355,12 +472,8 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
         throw new Error(result.error ?? 'Não foi possível gerar o link de pagamento.');
       }
 
-      // Limpa o carrinho antes de redirecionar
       clearCart();
-
-      // Redireciona para o checkout da InfinitePay
       window.location.href = result.checkout_url;
-
     } catch (error: any) {
       console.error('[CheckoutModal] Erro:', error);
       setErrorMsg(error.message || 'Erro ao processar pagamento. Tente novamente.');
@@ -370,114 +483,137 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId }: {
     }
   };
 
+  // Lógica híbrida: logado com telefone → direto; senão → pede telefone
+  const handlePay = () => {
+    if (userPhone && userPhone.replace(/\D/g, '').length >= 10) {
+      // Cliente logado com telefone salvo — Fricção Zero
+      executeCheckout(userPhone.replace(/\D/g, ''));
+    } else {
+      // Visitante ou logado sem telefone — abre modal rápido
+      setShowPhoneModal(true);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
-    <motion.div
-      initial={{ y: '100%' }}
-      animate={{ y: 0 }}
-      exit={{ y: '100%' }}
-      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-      className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto"
-    >
-      <div className="p-6 pb-8">
-        {/* Drag handle */}
-        <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
+    <>
+      <PhoneModal
+        isOpen={showPhoneModal}
+        onClose={() => setShowPhoneModal(false)}
+        onConfirm={(phone) => { setShowPhoneModal(false); executeCheckout(phone); }}
+      />
+      <motion.div
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        exit={{ y: '100%' }}
+        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+        className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto"
+      >
+        <div className="p-6 pb-8">
+          {/* Drag handle */}
+          <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
 
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold text-gray-800">
-            {step === 'summary' && 'Sua Sacola'}
-            {step === 'redirecting' && 'Processando...'}
-            {step === 'error' && 'Atenção'}
-          </h2>
-          <button onClick={onClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
-            <X size={20} className="text-gray-600" />
-          </button>
-        </div>
-
-        {step === 'summary' && (
-          <div className="flex flex-col">
-            <div className="space-y-3 mb-8">
-              {items.map((item) => (
-                <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
-                  {item.imagem_url ? (
-                    <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
-                  ) : (
-                    <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
-                      <ImageIcon className="w-5 h-5 text-gray-400" />
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
-                    <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => removeItem(item.id)}
-                      className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
-                      <Minus size={14} />
-                    </button>
-                    <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
-                    <button onClick={() => useCart.getState().addItem(item)}
-                      className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
-                      style={{ backgroundColor: BRAND }}>
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="border-t pt-4 mb-4">
-              <div className="flex justify-between items-center mb-6">
-                <span className="text-gray-500">Total</span>
-                <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
-              </div>
-              <button
-                onClick={handlePay}
-                disabled={isProcessing}
-                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
-                style={{ backgroundColor: BRAND }}
-              >
-                {isProcessing
-                  ? <><Loader2 className="w-5 h-5 animate-spin" /> Iniciando pagamento seguro...</>
-                  : <><Lock className="w-5 h-5" /> FINALIZAR PAGAMENTO</>}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 'redirecting' && (
-          <div className="flex flex-col items-center py-12 text-center">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6" style={{ backgroundColor: `${BRAND}15` }}>
-              <Loader2 size={40} className="animate-spin" style={{ color: BRAND }} />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Gerando link de pagamento...</h3>
-            <p className="text-gray-500 text-sm">Você será redirecionado para o pagamento em instantes.</p>
-          </div>
-        )}
-
-        {step === 'error' && (
-          <div className="flex flex-col items-center py-8 text-center">
-            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
-              <X size={40} className="text-red-500" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-3">Não foi possível pagar</h3>
-            {/* Detalhe técnico do erro — fácil de ler e copiar */}
-            <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-8 text-left">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Motivo do erro</p>
-              <p className="text-sm text-slate-600 leading-relaxed break-words">{errorMsg}</p>
-            </div>
-            <button
-              onClick={() => setStep('summary')}
-              className="w-full text-white py-4 rounded-2xl font-bold text-lg"
-              style={{ backgroundColor: BRAND }}
-            >
-              Tentar novamente
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-xl font-bold text-gray-800">
+              {step === 'summary' && 'Sua Sacola'}
+              {step === 'redirecting' && 'Processando...'}
+              {step === 'error' && 'Atenção'}
+            </h2>
+            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
+              <X size={20} className="text-gray-600" />
             </button>
           </div>
-        )}
-      </div>
-    </motion.div>
+
+          {step === 'summary' && (
+            <div className="flex flex-col">
+              <div className="space-y-3 mb-8">
+                {items.map((item) => (
+                  <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+                    {item.imagem_url ? (
+                      <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
+                        <ImageIcon className="w-5 h-5 text-gray-400" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
+                      <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => removeItem(item.id)}
+                        className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
+                        <Minus size={14} />
+                      </button>
+                      <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
+                      <button onClick={() => useCart.getState().addItem(item)}
+                        className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
+                        style={{ backgroundColor: BRAND }}>
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t pt-4 mb-4">
+                <div className="flex justify-between items-center mb-6">
+                  <span className="text-gray-500">Total</span>
+                  <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
+                </div>
+                {/* Badge informativo quando telefone já foi salvo */}
+                {userPhone && userPhone.replace(/\D/g, '').length >= 10 && (
+                  <p className="text-xs text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 mb-3 text-center">
+                    ✓ WhatsApp salvo — checkout direto sem preencher formulário
+                  </p>
+                )}
+                <button
+                  onClick={handlePay}
+                  disabled={isProcessing}
+                  className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                  style={{ backgroundColor: BRAND }}
+                >
+                  {isProcessing
+                    ? <><Loader2 className="w-5 h-5 animate-spin" /> Iniciando pagamento seguro...</>
+                    : <><Lock className="w-5 h-5" /> FINALIZAR PAGAMENTO</>}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'redirecting' && (
+            <div className="flex flex-col items-center py-12 text-center">
+              <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6" style={{ backgroundColor: `${BRAND}15` }}>
+                <Loader2 size={40} className="animate-spin" style={{ color: BRAND }} />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">Gerando link de pagamento...</h3>
+              <p className="text-gray-500 text-sm">Você será redirecionado para o pagamento em instantes.</p>
+            </div>
+          )}
+
+          {step === 'error' && (
+            <div className="flex flex-col items-center py-8 text-center">
+              <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
+                <X size={40} className="text-red-500" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-3">Não foi possível pagar</h3>
+              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-8 text-left">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Motivo do erro</p>
+                <p className="text-sm text-slate-600 leading-relaxed break-words">{errorMsg}</p>
+              </div>
+              <button
+                onClick={() => setStep('summary')}
+                className="w-full text-white py-4 rounded-2xl font-bold text-lg"
+                style={{ backgroundColor: BRAND }}
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </>
   );
 };
 
@@ -500,6 +636,7 @@ const SmartExpositorPage = () => {
   // Auth state
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [userPhone, setUserPhone] = useState<string | null>(null);
   const [isAssociado, setIsAssociado] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -561,19 +698,23 @@ const SmartExpositorPage = () => {
       setUser(currentUser);
       
       if (currentUser) {
-        // Fetch role
+        // Fetch role + telefone
         const { data: profile } = await supabase
           .from('profiles')
-          .select('role')
+          .select('role, telefone')
           .eq('id', currentUser.id)
           .single();
           
-        if (profile) setUserRole(profile.role);
+        if (profile) {
+          setUserRole(profile.role);
+          setUserPhone(profile.telefone ?? currentUser.user_metadata?.telefone ?? null);
+        }
         
         // Mock associado status temporariamente
         setIsAssociado(true);
       } else {
         setUserRole(null);
+        setUserPhone(null);
         setIsAssociado(false);
       }
       
@@ -1031,6 +1172,7 @@ const SmartExpositorPage = () => {
               onClose={() => setIsCheckoutOpen(false)}
               expositorId={expositor?.id}
               userId={user?.id}
+              userPhone={userPhone}
             />
           </>
         )}

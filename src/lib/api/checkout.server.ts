@@ -13,6 +13,7 @@ const CartItemSchema = z.object({
 const CheckoutInputSchema = z.object({
   expositor_id: z.string().uuid(),
   usuario_id: z.string().nullable().optional(),
+  phone: z.string().optional(),
   items: z.array(CartItemSchema).min(1),
 });
 
@@ -37,7 +38,7 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     try {
-      const { expositor_id, usuario_id, items } = data;
+      const { expositor_id, usuario_id, phone, items } = data;
 
       // ── 1. Busca device_id do expositor ─────────────────────────────────
       const { data: expositor, error: expError } = await supabase
@@ -110,9 +111,9 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
         webhook_url: `${origin}/api/webhooks/infinitepay`,
         redirect_url: `${origin}/e/${expositor.device_id}?sucesso=true&handle=${handle}`,
         customer: {
-          name: 'Cliente Expositor',
+          name: 'Cliente ClubeHub',
           email: `venda-${venda.id}@clubehub.com.br`,
-          phone_number: '61999999999',
+          phone_number: phone ? phone.replace(/\D/g, '') : '61999999999',
         },
       };
 
