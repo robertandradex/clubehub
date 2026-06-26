@@ -255,11 +255,13 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<MercadoPagoPixResult> => {
     const supabaseUrl = process.env.VITE_SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    // Token lido do ambiente — fallback ao token de TESTE
-    // PRODUÇÃO: substitua por variável de ambiente MERCADOPAGO_ACCESS_TOKEN no painel da Vercel
-    const mpToken =
-      process.env.MERCADOPAGO_ACCESS_TOKEN ??
-      'TEST-SEU_TOKEN_AQUI';
+    // Token lido EXCLUSIVAMENTE do ambiente — nunca hardcoded
+    // Configure MERCADOPAGO_ACCESS_TOKEN no painel da Vercel (Teste ou Produção)
+    const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    if (!mpToken) {
+      console.error('[createMercadoPagoPix] MERCADOPAGO_ACCESS_TOKEN não configurado.');
+      return { error: 'Credencial de pagamento não configurada no servidor.' };
+    }
 
     if (!supabaseUrl || !serviceRoleKey) {
       console.error('[createMercadoPagoPix] Variáveis do Supabase ausentes.');
@@ -297,11 +299,17 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
       console.log('[createMercadoPagoPix] Venda criada:', vendaId, '| Total: R$', totalValor);
 
       // ── 3. Cria o pagamento Pix no Mercado Pago ──────────────────────────
+      // Expiração em 10 minutos — ISO 8601 com offset de timezone
+      const expiration = new Date(Date.now() + 10 * 60 * 1000);
+      const dateOfExpiration = expiration.toISOString().replace('Z', '-03:00').slice(0, 22) + ':00';
+      // Formato final: "2026-06-26T19:12:00-03:00" (exigido pelo MP)
+
       const mpPayload = {
         transaction_amount: totalValor,   // já com 2 casas decimais exatas
         payment_method_id: 'pix',
         external_reference: vendaId,
         description: `Compra ClubeHub — ${items.length} item(s)`,
+        date_of_expiration: dateOfExpiration,
         payer: {
           email: `venda-${vendaId}@clubehub.com.br`,
           first_name: 'Cliente',

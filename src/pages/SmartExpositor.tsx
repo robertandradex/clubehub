@@ -21,6 +21,8 @@ import {
   User as UserIcon,
   Copy,
   Check,
+  AlertTriangle,
+  Clock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
@@ -446,7 +448,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
   onPaymentApproved: () => void;
 }) => {
   const { items, totalPrice, clearCart, removeItem } = useCart();
-  const [step, setStep] = useState<'summary' | 'generating' | 'qrcode' | 'error'>('summary');
+  const [step, setStep] = useState<'summary' | 'generating' | 'qrcode' | 'expired' | 'error'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [qrCodeBase64, setQrCodeBase64] = useState('');
@@ -469,13 +471,18 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
           .select('status_pagamento')
           .eq('id', id)
           .single();
+
         if (data?.status_pagamento === 'aprovado') {
           clearInterval(pollingRef.current!);
           clearCart();
           onClose();
           onPaymentApproved();
+        } else if (data?.status_pagamento === 'cancelado') {
+          // Pix expirou — o webhook do MP atualizou o banco
+          clearInterval(pollingRef.current!);
+          setStep('expired');
         }
-      } catch { /* polling silencioso */ }
+      } catch { /* polling silencioso — network error não quebra o fluxo */ }
     }, 3000);
   };
 
@@ -530,7 +537,17 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
     setQrCodeBase64('');
     setQrCode('');
     setVendaId('');
+    setCopied(false);
     onClose();
+  };
+
+  const handleRetry = () => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    setStep('summary');
+    setQrCodeBase64('');
+    setQrCode('');
+    setVendaId('');
+    setCopied(false);
   };
 
   if (!isOpen) return null;
@@ -552,6 +569,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
             {step === 'summary' && 'Sua Sacola'}
             {step === 'generating' && 'Gerando Pix...'}
             {step === 'qrcode' && 'Pague com Pix'}
+            {step === 'expired' && 'Pix Expirado'}
             {step === 'error' && 'Atenção'}
           </h2>
           <button onClick={handleClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
@@ -655,6 +673,34 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Aguardando confirmação do pagamento...
             </div>
+          </div>
+        )}
+
+        {/* ── EXPIRED ──────────────────────────────────── */}
+        {step === 'expired' && (
+          <div className="flex flex-col items-center py-8 text-center">
+            <div className="w-24 h-24 rounded-full flex items-center justify-center mb-6"
+              style={{ background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)' }}>
+              <Clock size={44} className="text-amber-500" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900 mb-2">O tempo do Pix expirou</h3>
+            <p className="text-sm text-gray-500 mb-2 max-w-xs leading-relaxed">
+              O QR Code é válido por <strong>10 minutos</strong>. O tempo esgotou antes de confirmarmos o pagamento.
+            </p>
+            <div className="w-full bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-8">
+              <p className="text-xs text-amber-700 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500" />
+                Se você já pagou, aguarde alguns minutos — o banco pode processar com atraso.
+                Se não, clique em <strong>Tentar Novamente</strong> para gerar um novo código.
+              </p>
+            </div>
+            <button
+              onClick={handleRetry}
+              className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg"
+              style={{ backgroundColor: '#00b37e' }}
+            >
+              Tentar Novamente
+            </button>
           </div>
         )}
 
