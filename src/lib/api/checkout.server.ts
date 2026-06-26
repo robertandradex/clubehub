@@ -313,11 +313,25 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
       console.log('[createMercadoPagoPix] Venda criada:', vendaId, '| Total: R$', totalValor);
 
       // ── 3. Cria o pagamento Pix no Mercado Pago ──────────────────────────
-      // Expiração em 10 minutos — formato exato exigido pelo MP: yyyy-MM-dd'T'HH:mm:ssz
-      // toISOString() retorna "2026-06-26T22:12:00.123Z"
-      // slice(0, 19) pega "2026-06-26T22:12:00" (sem ms e sem Z)
-      // + '-03:00' dá "2026-06-26T22:12:00-03:00" ✓
-      const dateOfExpiration = new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(0, 19) + '-03:00';
+      // Expiração em 10 minutos — Formatação explícita com fuso horário local
+      // O Mercado Pago é estrito com datas: yyyy-MM-dd'T'HH:mm:ss.SSS-03:00
+      // Construir manualmente com offset garante que o fuso seja respeitado,
+      // independente do fuso horário em que o servidor Node está rodando.
+      const utcExpDate = new Date(Date.now() + 10 * 60 * 1000);
+      
+      // Ajusta a data subtraindo 3 horas para extrairmos os métodos getUTC
+      // como se fossem o nosso horário local
+      const localExpDate = new Date(utcExpDate.getTime() - 3 * 60 * 60 * 1000);
+
+      const yyyy = localExpDate.getUTCFullYear();
+      const MM = String(localExpDate.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(localExpDate.getUTCDate()).padStart(2, '0');
+      const HH = String(localExpDate.getUTCHours()).padStart(2, '0');
+      const mm = String(localExpDate.getUTCMinutes()).padStart(2, '0');
+      const ss = String(localExpDate.getUTCSeconds()).padStart(2, '0');
+      const SSS = String(localExpDate.getUTCMilliseconds()).padStart(3, '0');
+      
+      const dateOfExpiration = `${yyyy}-${MM}-${dd}T${HH}:${mm}:${ss}.${SSS}-03:00`;
 
       const mpPayload = {
         transaction_amount: totalValor,   // já com 2 casas decimais exatas
