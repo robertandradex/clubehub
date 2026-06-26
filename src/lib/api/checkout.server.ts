@@ -313,10 +313,11 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
       console.log('[createMercadoPagoPix] Venda criada:', vendaId, '| Total: R$', totalValor);
 
       // ── 3. Cria o pagamento Pix no Mercado Pago ──────────────────────────
-      // Expiração em 10 minutos — ISO 8601 com offset de timezone
-      const expiration = new Date(Date.now() + 10 * 60 * 1000);
-      const dateOfExpiration = expiration.toISOString().replace('Z', '-03:00').slice(0, 22) + ':00';
-      // Formato final: "2026-06-26T19:12:00-03:00" (exigido pelo MP)
+      // Expiração em 10 minutos — formato exato exigido pelo MP: yyyy-MM-dd'T'HH:mm:ssz
+      // toISOString() retorna "2026-06-26T22:12:00.123Z"
+      // slice(0, 19) pega "2026-06-26T22:12:00" (sem ms e sem Z)
+      // + '-03:00' dá "2026-06-26T22:12:00-03:00" ✓
+      const dateOfExpiration = new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(0, 19) + '-03:00';
 
       const mpPayload = {
         transaction_amount: totalValor,   // já com 2 casas decimais exatas
