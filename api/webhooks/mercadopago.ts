@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 // Documentação: https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks
 // Formato do x-signature: "ts=<timestamp>,v1=<hmac_hex>"
 async function verifyMPSignature(req: Request, rawBody: string): Promise<boolean> {
-  const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  const secret = (process.env.MERCADOPAGO_WEBHOOK_SECRET || '').trim();
 
   // Se o secret não está configurado, loga aviso mas não bloqueia
   // (permite ativar gradualmente em produção)
@@ -101,8 +101,8 @@ export default async function handler(req: Request) {
       return new Response('OK', { status: 200 });
     }
 
-    // ── 3. Token exclusivamente do ambiente ───────────────────────────────
-    const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    // ── 3. Token: trim() contra espaços invisíveis do ctrl+c/ctrl+v ─────────
+    const mpToken = (process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
     if (!mpToken) {
       console.error('[MP Webhook] MERCADOPAGO_ACCESS_TOKEN não configurado.');
       return new Response('Configuração incompleta', { status: 500 });
@@ -139,8 +139,8 @@ export default async function handler(req: Request) {
       return new Response('OK', { status: 200 });
     }
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+    const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
     if (!supabaseUrl || !supabaseKey) {
       console.error('[MP Webhook] Variáveis do Supabase ausentes.');

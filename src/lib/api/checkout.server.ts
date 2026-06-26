@@ -253,11 +253,18 @@ type MercadoPagoPixResult =
 export const createMercadoPagoPix = createServerFn({ method: 'POST' })
   .inputValidator(MercadoPagoPixSchema)
   .handler(async ({ data }): Promise<MercadoPagoPixResult> => {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    // Token lido EXCLUSIVAMENTE do ambiente — nunca hardcoded
-    // Configure MERCADOPAGO_ACCESS_TOKEN no painel da Vercel (Teste ou Produção)
-    const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    // ── Leitura robusta de envs ──────────────────────────────────────────
+    // O Nitro/TanStack pode substituir process.env.VAR por undefined no bundle
+    // quando a variável não tem prefixo VITE_. O fallback para globalThis.__env
+    // é o padrão interno do Nitro para injetar runtime secrets.
+    // .trim() protege contra espaços invisíveis de ctrl+c/ctrl+v no painel da Vercel.
+    const _g = (globalThis as any).__env ?? {};
+    const supabaseUrl     = (process.env.VITE_SUPABASE_URL     || _g.VITE_SUPABASE_URL     || '').trim();
+    const serviceRoleKey  = (process.env.SUPABASE_SERVICE_ROLE_KEY || _g.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const mpToken         = (process.env.MERCADOPAGO_ACCESS_TOKEN  || _g.MERCADOPAGO_ACCESS_TOKEN  || '').trim();
+
+    console.log('[createMercadoPagoPix] env check — mpToken presente:', !!mpToken, '| supabaseUrl presente:', !!supabaseUrl);
+
     if (!mpToken) {
       console.error('[createMercadoPagoPix] MERCADOPAGO_ACCESS_TOKEN não configurado.');
       return { error: 'Credencial de pagamento não configurada no servidor.' };
