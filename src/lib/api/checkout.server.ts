@@ -340,11 +340,7 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
         description: `Compra ClubeHub — ${items.length} item(s)`,
         date_of_expiration: dateOfExpiration,
         payer: {
-          email: `venda-${vendaId}@clubehub.com.br`,
-          first_name: 'Cliente',
-          last_name: 'Expositor',
-          // CPF válido pelo algoritmo de verificação — exigido pelo MP em sandbox
-          identification: { type: 'CPF', number: '00000000000' },
+          email: `venda-${vendaId}@clubehub.com.br`
         },
       };
 
