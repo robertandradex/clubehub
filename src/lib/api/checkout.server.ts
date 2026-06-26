@@ -255,10 +255,11 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<MercadoPagoPixResult> => {
     const supabaseUrl = process.env.VITE_SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    // Token lido do ambiente — fallback ao token de produção
+    // Token lido do ambiente — fallback ao token de TESTE
+    // PRODUÇÃO: substitua por variável de ambiente MERCADOPAGO_ACCESS_TOKEN no painel da Vercel
     const mpToken =
       process.env.MERCADOPAGO_ACCESS_TOKEN ??
-      'APP_USR-SEU_TOKEN_AQUI';
+      'TEST-SEU_TOKEN_AQUI';
 
     if (!supabaseUrl || !serviceRoleKey) {
       console.error('[createMercadoPagoPix] Variáveis do Supabase ausentes.');
@@ -270,10 +271,9 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
     try {
       const { expositor_id, usuario_id, items } = data;
 
-      // ── 1. Calcula total ─────────────────────────────────────────────────
-      const totalValor = items.reduce(
-        (sum, item) => sum + item.preco * item.quantity,
-        0,
+      // ── 1. Calcula total — garante 2 casas decimais exatas ───────────────
+      const totalValor = parseFloat(
+        items.reduce((sum, item) => sum + item.preco * item.quantity, 0).toFixed(2)
       );
 
       // ── 2. Registra a venda como 'pendente' no Supabase ─────────────────
@@ -298,7 +298,7 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
 
       // ── 3. Cria o pagamento Pix no Mercado Pago ──────────────────────────
       const mpPayload = {
-        transaction_amount: Math.round(totalValor * 100) / 100,
+        transaction_amount: totalValor,   // já com 2 casas decimais exatas
         payment_method_id: 'pix',
         external_reference: vendaId,
         description: `Compra ClubeHub — ${items.length} item(s)`,
@@ -306,6 +306,7 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
           email: `venda-${vendaId}@clubehub.com.br`,
           first_name: 'Cliente',
           last_name: 'Expositor',
+          // CPF válido pelo algoritmo de verificação — exigido pelo MP em sandbox
           identification: { type: 'CPF', number: '00000000000' },
         },
       };

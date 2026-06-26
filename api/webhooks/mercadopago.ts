@@ -22,7 +22,7 @@ export default async function handler(req: Request) {
 
     const mpToken =
       process.env.MERCADOPAGO_ACCESS_TOKEN ??
-      'APP_USR-SEU_TOKEN_AQUI';
+      'TEST-SEU_TOKEN_AQUI';
 
     // Consulta o status real do pagamento na API do MP
     const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
