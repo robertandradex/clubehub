@@ -239,3 +239,115 @@ export const verifyInfinitePayTransaction = createServerFn({ method: 'POST' })
     }
   });
 
+// ── Mercado Pago — Checkout Transparente (Pix) ───────────────────────────────
+const MercadoPagoPixSchema = z.object({
+  expositor_id: z.string().uuid(),
+  usuario_id: z.string().nullable().optional(),
+  items: z.array(CartItemSchema).min(1),
+});
+
+type MercadoPagoPixResult =
+  | { qr_code_base64: string; qr_code: string; venda_id: string; error?: never }
+  | { error: string; qr_code_base64?: never; qr_code?: never; venda_id?: never };
+
+export const createMercadoPagoPix = createServerFn({ method: 'POST' })
+  .inputValidator(MercadoPagoPixSchema)
+  .handler(async ({ data }): Promise<MercadoPagoPixResult> => {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    // Token lido do ambiente — fallback ao token de produção
+    const mpToken =
+      process.env.MERCADOPAGO_ACCESS_TOKEN ??
+      'APP_USR-SEU_TOKEN_AQUI';
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error('[createMercadoPagoPix] Variáveis do Supabase ausentes.');
+      return { error: 'Configuração do servidor incompleta.' };
+    }
+
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+    try {
+      const { expositor_id, usuario_id, items } = data;
+
+      // ── 1. Calcula total ─────────────────────────────────────────────────
+      const totalValor = items.reduce(
+        (sum, item) => sum + item.preco * item.quantity,
+        0,
+      );
+
+      // ── 2. Registra a venda como 'pendente' no Supabase ─────────────────
+      const { data: venda, error: vendaError } = await supabase
+        .from('vendas')
+        .insert({
+          expositor_id,
+          valor: totalValor,
+          status_pagamento: 'pendente',
+          usuario_id: usuario_id ?? null,
+        })
+        .select('id')
+        .single();
+
+      if (vendaError || !venda) {
+        console.error('[createMercadoPagoPix] Erro ao criar venda:', vendaError);
+        return { error: 'Erro ao registrar a compra. Tente novamente.' };
+      }
+
+      const vendaId = venda.id;
+      console.log('[createMercadoPagoPix] Venda criada:', vendaId, '| Total: R$', totalValor);
+
+      // ── 3. Cria o pagamento Pix no Mercado Pago ──────────────────────────
+      const mpPayload = {
+        transaction_amount: Math.round(totalValor * 100) / 100,
+        payment_method_id: 'pix',
+        external_reference: vendaId,
+        description: `Compra ClubeHub — ${items.length} item(s)`,
+        payer: {
+          email: `venda-${vendaId}@clubehub.com.br`,
+          first_name: 'Cliente',
+          last_name: 'Expositor',
+          identification: { type: 'CPF', number: '00000000000' },
+        },
+      };
+
+      console.log('[createMercadoPagoPix] Payload MP:', JSON.stringify(mpPayload));
+
+      const mpResponse = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${mpToken}`,
+          'X-Idempotency-Key': vendaId,
+        },
+        body: JSON.stringify(mpPayload),
+      });
+
+      const mpData = await mpResponse.json();
+
+      if (!mpResponse.ok) {
+        console.error('[createMercadoPagoPix] Erro MP:', JSON.stringify(mpData));
+        const detail =
+          mpData?.message ??
+          mpData?.cause?.[0]?.description ??
+          JSON.stringify(mpData);
+        return { error: `Mercado Pago: ${detail}` };
+      }
+
+      console.log('[createMercadoPagoPix] Resposta MP status:', mpData?.status);
+
+      // ── 4. Extrai QR Code ────────────────────────────────────────────────
+      const txData = mpData?.point_of_interaction?.transaction_data;
+      const qrCodeBase64: string | undefined = txData?.qr_code_base64;
+      const qrCode: string | undefined = txData?.qr_code;
+
+      if (!qrCodeBase64 || !qrCode) {
+        console.error('[createMercadoPagoPix] QR Code ausente na resposta:', JSON.stringify(mpData));
+        return { error: 'Mercado Pago não retornou o QR Code Pix.' };
+      }
+
+      return { qr_code_base64: qrCodeBase64, qr_code: qrCode, venda_id: vendaId };
+    } catch (err: any) {
+      console.error('[createMercadoPagoPix] Erro fatal:', err);
+      return { error: 'Erro interno ao gerar Pix. Tente novamente.' };
+    }
+  });

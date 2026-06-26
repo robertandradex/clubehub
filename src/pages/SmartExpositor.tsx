@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { useParams, Link } from '@tanstack/react-router';
-import { generateInfinitePayCheckout, verifyInfinitePayTransaction } from '@/lib/api/checkout.server';
+import { generateInfinitePayCheckout, verifyInfinitePayTransaction, createMercadoPagoPix } from '@/lib/api/checkout.server';
 import {
   Star,
   CheckCircle2,
@@ -19,6 +19,8 @@ import {
   Store,
   LogOut,
   User as UserIcon,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
@@ -434,31 +436,59 @@ const PhoneModal = ({ isOpen, onClose, onConfirm }: {
 };
 
 
-// ── Checkout Modal ───────────────────────────────────────
-const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone }: {
+// ── Checkout Modal (Pix QR Code — Mercado Pago) ──────────
+const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaymentApproved }: {
   isOpen: boolean;
   onClose: () => void;
   expositorId: string | undefined;
   userId?: string | null;
   userPhone?: string | null;
+  onPaymentApproved: () => void;
 }) => {
   const { items, totalPrice, clearCart, removeItem } = useCart();
-  const [step, setStep] = useState<'summary' | 'redirecting' | 'error'>('summary');
+  const [step, setStep] = useState<'summary' | 'generating' | 'qrcode' | 'error'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [qrCodeBase64, setQrCodeBase64] = useState('');
+  const [qrCode, setQrCode] = useState('');
+  const [vendaId, setVendaId] = useState('');
+  const [copied, setCopied] = useState(false);
+  const pollingRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const executeCheckout = async (phone?: string) => {
+  // Para o polling quando o componente desmonta
+  React.useEffect(() => {
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, []);
+
+  const startPolling = (id: string) => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    pollingRef.current = setInterval(async () => {
+      try {
+        const { data } = await supabase
+          .from('vendas')
+          .select('status_pagamento')
+          .eq('id', id)
+          .single();
+        if (data?.status_pagamento === 'aprovado') {
+          clearInterval(pollingRef.current!);
+          clearCart();
+          onClose();
+          onPaymentApproved();
+        }
+      } catch { /* polling silencioso */ }
+    }, 3000);
+  };
+
+  const handleGeneratePix = async () => {
     if (!expositorId || items.length === 0) return;
     try {
       setIsProcessing(true);
-      setStep('redirecting');
+      setStep('generating');
 
-      const result = await generateInfinitePayCheckout({
+      const result = await createMercadoPagoPix({
         data: {
           expositor_id: expositorId,
           usuario_id: userId ?? null,
-          phone: phone ?? undefined,
           items: items.map((item) => ({
             id: item.id,
             nome: item.nome,
@@ -468,152 +498,188 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone }: {
         },
       });
 
-      if (result.error || !result.checkout_url) {
-        throw new Error(result.error ?? 'Não foi possível gerar o link de pagamento.');
+      if (result.error || !result.qr_code_base64) {
+        throw new Error(result.error ?? 'Não foi possível gerar o Pix.');
       }
 
-      clearCart();
-      window.location.href = result.checkout_url;
+      setQrCodeBase64(result.qr_code_base64);
+      setQrCode(result.qr_code);
+      setVendaId(result.venda_id);
+      setStep('qrcode');
+      startPolling(result.venda_id);
     } catch (error: any) {
-      console.error('[CheckoutModal] Erro:', error);
-      setErrorMsg(error.message || 'Erro ao processar pagamento. Tente novamente.');
+      console.error('[CheckoutModal Pix] Erro:', error);
+      setErrorMsg(error.message || 'Erro ao gerar Pix. Tente novamente.');
       setStep('error');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Lógica híbrida: logado com telefone → direto; senão → pede telefone
-  const handlePay = () => {
-    if (userPhone && userPhone.replace(/\D/g, '').length >= 10) {
-      // Cliente logado com telefone salvo — Fricção Zero
-      executeCheckout(userPhone.replace(/\D/g, ''));
-    } else {
-      // Visitante ou logado sem telefone — abre modal rápido
-      setShowPhoneModal(true);
-    }
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(qrCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch { toast.error('Não foi possível copiar.'); }
+  };
+
+  const handleClose = () => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    setStep('summary');
+    setQrCodeBase64('');
+    setQrCode('');
+    setVendaId('');
+    onClose();
   };
 
   if (!isOpen) return null;
 
   return (
-    <>
-      <PhoneModal
-        isOpen={showPhoneModal}
-        onClose={() => setShowPhoneModal(false)}
-        onConfirm={(phone) => { setShowPhoneModal(false); executeCheckout(phone); }}
-      />
-      <motion.div
-        initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
-        transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto"
-      >
-        <div className="p-6 pb-8">
-          {/* Drag handle */}
-          <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
+    <motion.div
+      initial={{ y: '100%' }}
+      animate={{ y: 0 }}
+      exit={{ y: '100%' }}
+      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+      className="fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[92vh] overflow-y-auto"
+    >
+      <div className="p-6 pb-8">
+        {/* Drag handle */}
+        <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
 
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-bold text-gray-800">
-              {step === 'summary' && 'Sua Sacola'}
-              {step === 'redirecting' && 'Processando...'}
-              {step === 'error' && 'Atenção'}
-            </h2>
-            <button onClick={onClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
-              <X size={20} className="text-gray-600" />
-            </button>
-          </div>
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-xl font-bold text-gray-800">
+            {step === 'summary' && 'Sua Sacola'}
+            {step === 'generating' && 'Gerando Pix...'}
+            {step === 'qrcode' && 'Pague com Pix'}
+            {step === 'error' && 'Atenção'}
+          </h2>
+          <button onClick={handleClose} className="p-2 bg-gray-100 rounded-full active:scale-95 transition-transform">
+            <X size={20} className="text-gray-600" />
+          </button>
+        </div>
 
-          {step === 'summary' && (
-            <div className="flex flex-col">
-              <div className="space-y-3 mb-8">
-                {items.map((item) => (
-                  <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
-                    {item.imagem_url ? (
-                      <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
-                    ) : (
-                      <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
-                        <ImageIcon className="w-5 h-5 text-gray-400" />
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
-                      <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
+        {/* ── SUMMARY ──────────────────────────────────── */}
+        {step === 'summary' && (
+          <div className="flex flex-col">
+            <div className="space-y-3 mb-8">
+              {items.map((item) => (
+                <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+                  {item.imagem_url ? (
+                    <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
+                      <ImageIcon className="w-5 h-5 text-gray-400" />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => removeItem(item.id)}
-                        className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
-                        <Minus size={14} />
-                      </button>
-                      <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
-                      <button onClick={() => useCart.getState().addItem(item)}
-                        className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
-                        style={{ backgroundColor: BRAND }}>
-                        <Plus size={14} />
-                      </button>
-                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
+                    <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
                   </div>
-                ))}
-              </div>
-
-              <div className="border-t pt-4 mb-4">
-                <div className="flex justify-between items-center mb-6">
-                  <span className="text-gray-500">Total</span>
-                  <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => removeItem(item.id)}
+                      className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
+                      <Minus size={14} />
+                    </button>
+                    <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
+                    <button onClick={() => useCart.getState().addItem(item)}
+                      className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
+                      style={{ backgroundColor: BRAND }}>
+                      <Plus size={14} />
+                    </button>
+                  </div>
                 </div>
-                {/* Badge informativo quando telefone já foi salvo */}
-                {userPhone && userPhone.replace(/\D/g, '').length >= 10 && (
-                  <p className="text-xs text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 mb-3 text-center">
-                    ✓ WhatsApp salvo — checkout direto sem preencher formulário
-                  </p>
-                )}
-                <button
-                  onClick={handlePay}
-                  disabled={isProcessing}
-                  className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
-                  style={{ backgroundColor: BRAND }}
-                >
-                  {isProcessing
-                    ? <><Loader2 className="w-5 h-5 animate-spin" /> Iniciando pagamento seguro...</>
-                    : <><Lock className="w-5 h-5" /> FINALIZAR PAGAMENTO</>}
-                </button>
-              </div>
+              ))}
             </div>
-          )}
 
-          {step === 'redirecting' && (
-            <div className="flex flex-col items-center py-12 text-center">
-              <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6" style={{ backgroundColor: `${BRAND}15` }}>
-                <Loader2 size={40} className="animate-spin" style={{ color: BRAND }} />
-              </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Gerando link de pagamento...</h3>
-              <p className="text-gray-500 text-sm">Você será redirecionado para o pagamento em instantes.</p>
-            </div>
-          )}
-
-          {step === 'error' && (
-            <div className="flex flex-col items-center py-8 text-center">
-              <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
-                <X size={40} className="text-red-500" />
-              </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-3">Não foi possível pagar</h3>
-              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-8 text-left">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Motivo do erro</p>
-                <p className="text-sm text-slate-600 leading-relaxed break-words">{errorMsg}</p>
+            <div className="border-t pt-4 mb-4">
+              <div className="flex justify-between items-center mb-6">
+                <span className="text-gray-500">Total</span>
+                <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
               </div>
               <button
-                onClick={() => setStep('summary')}
-                className="w-full text-white py-4 rounded-2xl font-bold text-lg"
-                style={{ backgroundColor: BRAND }}
+                onClick={handleGeneratePix}
+                disabled={isProcessing}
+                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                style={{ backgroundColor: '#00b37e' }}
               >
-                Tentar novamente
+                <QrCode className="w-5 h-5" /> PAGAR COM PIX
               </button>
             </div>
-          )}
-        </div>
-      </motion.div>
-    </>
+          </div>
+        )}
+
+        {/* ── GENERATING ───────────────────────────────── */}
+        {step === 'generating' && (
+          <div className="flex flex-col items-center py-12 text-center">
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6 bg-emerald-50">
+              <Loader2 size={40} className="animate-spin text-emerald-500" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Gerando QR Code Pix...</h3>
+            <p className="text-gray-500 text-sm">Aguarde um instante.</p>
+          </div>
+        )}
+
+        {/* ── QR CODE ──────────────────────────────────── */}
+        {step === 'qrcode' && (
+          <div className="flex flex-col items-center">
+            {/* Instrução */}
+            <p className="text-sm text-gray-500 mb-4 text-center">
+              Escaneie o QR Code ou copie o código abaixo no seu app de banco.
+            </p>
+
+            {/* QR Code Image */}
+            <div className="border-4 border-emerald-400 rounded-2xl p-2 mb-4 shadow-lg">
+              <img
+                src={`data:image/png;base64,${qrCodeBase64}`}
+                alt="QR Code Pix"
+                className="w-52 h-52 rounded-xl"
+              />
+            </div>
+
+            {/* Valor */}
+            <p className="text-2xl font-black text-gray-900 mb-5">
+              R$ {totalPrice().toFixed(2)}
+            </p>
+
+            {/* Copia e Cola */}
+            <button
+              onClick={handleCopy}
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm border-2 border-emerald-400 text-emerald-700 bg-emerald-50 active:scale-[0.98] transition-all mb-4"
+            >
+              {copied ? <><Check className="w-4 h-4" /> Código copiado!</> : <><Copy className="w-4 h-4" /> Copiar código Pix</>}
+            </button>
+
+            {/* Polling status */}
+            <div className="flex items-center gap-2 text-xs text-gray-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Aguardando confirmação do pagamento...
+            </div>
+          </div>
+        )}
+
+        {/* ── ERROR ────────────────────────────────────── */}
+        {step === 'error' && (
+          <div className="flex flex-col items-center py-8 text-center">
+            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-6">
+              <X size={40} className="text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900 mb-3">Não foi possível gerar o Pix</h3>
+            <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-8 text-left">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Motivo do erro</p>
+              <p className="text-sm text-slate-600 leading-relaxed break-words">{errorMsg}</p>
+            </div>
+            <button
+              onClick={() => setStep('summary')}
+              className="w-full text-white py-4 rounded-2xl font-bold text-lg"
+              style={{ backgroundColor: BRAND }}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+      </div>
+    </motion.div>
   );
 };
 
@@ -1173,6 +1239,7 @@ const SmartExpositorPage = () => {
               expositorId={expositor?.id}
               userId={user?.id}
               userPhone={userPhone}
+              onPaymentApproved={() => setShowPaymentSuccess(true)}
             />
           </>
         )}
