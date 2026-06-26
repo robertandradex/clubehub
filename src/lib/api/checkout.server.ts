@@ -109,6 +109,11 @@ export const generateInfinitePayCheckout = createServerFn({ method: 'POST' })
         order_nsu: venda.id,
         webhook_url: `${origin}/api/webhooks/infinitepay`,
         redirect_url: `${origin}/e/${expositor.device_id}?sucesso=true&handle=${handle}`,
+        customer: {
+          name: 'Cliente Expositor',
+          email: `venda-${venda.id}@clubehub.com.br`,
+          phone_number: '61999999999',
+        },
       };
 
       console.log('[checkout.server] Payload InfinitePay:', JSON.stringify(infinitePayPayload));
