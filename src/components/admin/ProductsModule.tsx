@@ -13,7 +13,10 @@ import {
   Tag,
   Upload,
   Camera,
+  GripVertical,
+  Minus,
 } from 'lucide-react';
+import { Reorder } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useAdminStore } from '@/store/useAdminStore';
@@ -368,6 +371,43 @@ const ProductsModule = () => {
     }
   };
 
+  // ── Estoque & Ordem ────────────────────────────────────
+  const updateStock = async (produto: Produto, delta: number) => {
+    const newStock = Math.max(0, produto.quantidade_estoque + delta);
+    if (newStock === produto.quantidade_estoque) return;
+    
+    // Atualização otimista
+    setProdutos((prev) => prev.map(p => p.id === produto.id ? { ...p, quantidade_estoque: newStock } : p));
+    
+    try {
+      const { error } = await supabase.from('produtos').update({ quantidade_estoque: newStock }).eq('id', produto.id);
+      if (error) throw error;
+    } catch (error: any) {
+      toast.error('Erro ao atualizar estoque: ' + error.message);
+      fetchProducts(); // reverte em caso de erro
+    }
+  };
+
+  const handleReorder = async (newOrder: Produto[]) => {
+    setProdutos(newOrder); // Otimista
+    
+    try {
+      const updates = newOrder.map((p, index) => ({
+        id: p.id,
+        ordem_exibicao: index
+      }));
+
+      await Promise.all(
+        updates.map(u => 
+          supabase.from('produtos').update({ ordem_exibicao: u.ordem_exibicao }).eq('id', u.id)
+        )
+      );
+    } catch (error: any) {
+      toast.error('Erro ao reordenar: ' + error.message);
+      fetchProducts();
+    }
+  };
+
   // ── Toggle helpers ─────────────────────────────────────
   const toggleField = async (id: string, field: string, currentValue: boolean) => {
     try {
@@ -416,23 +456,27 @@ const ProductsModule = () => {
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Preço</th>
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Associado</th>
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Categoria</th>
+                <th className="px-4 md:px-6 py-3 md:py-4 font-semibold text-center">Em Estoque</th>
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold text-center">Status</th>
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/50 text-slate-300">
+            <Reorder.Group as="tbody" values={produtos} onReorder={handleReorder} className="divide-y divide-slate-700/50 text-slate-300">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center">
+                  <td colSpan={8} className="px-6 py-12 text-center">
                     <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-500 opacity-50" />
                     <p className="mt-2 text-slate-500">Carregando produtos...</p>
                   </td>
                 </tr>
               ) : produtos.length > 0 ? (
                 produtos.map((p) => (
-                  <tr key={p.id} className={cn("hover:bg-slate-800/30 transition-colors", !p.ativo && "opacity-50")}>
+                  <Reorder.Item as="tr" value={p} key={p.id} className={cn("hover:bg-slate-800/30 transition-colors", !p.ativo && "opacity-50")}>
                     <td className="px-4 md:px-6 py-3 md:py-4">
-                      <span className="text-slate-600 text-xs font-mono">{p.ordem_exibicao}</span>
+                      <div className="flex items-center gap-2">
+                        <GripVertical className="w-4 h-4 text-slate-600 cursor-grab active:cursor-grabbing hover:text-white transition-colors shrink-0" />
+                        <span className="text-slate-600 text-xs font-mono">{p.ordem_exibicao}</span>
+                      </div>
                     </td>
                     <td className="px-4 md:px-6 py-3 md:py-4">
                       <div className="flex items-center gap-3">
@@ -481,6 +525,23 @@ const ProductsModule = () => {
                       )}
                     </td>
                     <td className="px-4 md:px-6 py-3 md:py-4">
+                      <div className="flex items-center justify-center gap-3">
+                        <button 
+                          onClick={() => updateStock(p, -1)}
+                          className="w-6 h-6 flex items-center justify-center rounded-md bg-slate-700 hover:bg-slate-600 text-white transition-colors"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="font-mono text-sm w-6 text-center">{p.quantidade_estoque}</span>
+                        <button 
+                          onClick={() => updateStock(p, 1)}
+                          className="w-6 h-6 flex items-center justify-center rounded-md bg-slate-700 hover:bg-slate-600 text-white transition-colors"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </td>
+                    <td className="px-4 md:px-6 py-3 md:py-4">
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => toggleField(p.id, 'ativo', p.ativo)}
@@ -522,16 +583,16 @@ const ProductsModule = () => {
                         </button>
                       </div>
                     </td>
-                  </tr>
+                  </Reorder.Item>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
+                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500">
                     Nenhum produto cadastrado. Clique em "Novo Produto" para começar.
                   </td>
                 </tr>
               )}
-            </tbody>
+            </Reorder.Group>
           </table>
         </div>
       </div>

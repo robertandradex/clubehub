@@ -17,7 +17,6 @@ import {
   Settings,
   Crown,
 } from 'lucide-react';
-import InventoryModule from '@/components/admin/InventoryModule';
 import ProductsModule from '@/components/admin/ProductsModule';
 import ConfigModule from '@/components/admin/ConfigModule';
 import ExpositoresModule from '@/components/admin/ExpositoresModule';
@@ -57,7 +56,6 @@ interface Venda {
 const baseMenuItems = [
   { name: 'Dashboard', icon: LayoutDashboard },
   { name: 'Produtos', icon: ShoppingBag },
-  { name: 'Estoque', icon: Package },
   { name: 'Configurações', icon: Settings },
   { name: 'Associados', icon: Crown },
 ];
@@ -532,8 +530,6 @@ const AdminPanel = () => {
             </div>
           ) : activeTab === 'Produtos' ? (
             <ProductsModule />
-          ) : activeTab === 'Estoque' ? (
-            <InventoryModule />
           ) : activeTab === 'Configurações' ? (
             <ConfigModule />
           ) : activeTab === 'Associados' ? (
