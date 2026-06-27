@@ -1344,7 +1344,7 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
       className={cn(
         "bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col overflow-hidden",
         featured ? "w-40 shrink-0" : "",
-        outOfStock && "opacity-60"
+        outOfStock && "opacity-60 select-none"
       )}
     >
       {/* Image */}
@@ -1353,7 +1353,11 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
         featured ? "h-36" : "aspect-square"
       )}>
         {product.imagem_url ? (
-          <img src={product.imagem_url} alt={product.nome} className="w-full h-full object-cover" />
+          <img 
+            src={product.imagem_url} 
+            alt={product.nome} 
+            className={cn("w-full h-full object-cover transition-all", outOfStock && "grayscale")} 
+          />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <ImageIcon className="w-8 h-8 text-gray-200" />
@@ -1404,15 +1408,20 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
           </div>
 
           <button
-            onClick={onAdd}
+            onClick={outOfStock ? (e) => e.stopPropagation() : onAdd}
             disabled={outOfStock}
             className={cn(
-              "w-9 h-9 rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform",
-              outOfStock ? "bg-gray-200 cursor-not-allowed" : "text-white"
+              "w-9 h-9 rounded-full flex items-center justify-center shadow-md transition-all",
+              outOfStock 
+                ? "bg-gray-200 cursor-not-allowed" 
+                : "text-white active:scale-90"
             )}
             style={!outOfStock ? { backgroundColor: BRAND } : undefined}
+            title={outOfStock ? 'Produto esgotado' : 'Adicionar ao carrinho'}
           >
-            <Plus size={18} />
+            {outOfStock 
+              ? <X size={16} className="text-gray-400" />
+              : <Plus size={18} />}
           </button>
         </div>
       </div>

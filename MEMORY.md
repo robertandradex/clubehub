@@ -1,70 +1,71 @@
 # 🧠 Memória do Projeto: ClubeHub (Integração Pix Mercado Pago)
 
 ## 🎯 O Objetivo Atual
-Substituir o fluxo simulado da InfinitePay pelo Checkout Transparente (Pix) do Mercado Pago para uma experiência "Vending Machine" (QR Code direto na tela, sem redirecionamentos), integrando com o hardware (ESP32) via Supabase/MQTT.
+Consolidar a operação "Vending Machine" com o Checkout Transparente do Mercado Pago em Produção, garantindo estabilidade ponta a ponta: desde a geração do QR Code com timer de expiração na interface do usuário até a resposta física instantânea do hardware (ESP32) via MQTT.
 
 ## 🏗️ O Que Já Foi Construído (Status Atual)
 
 ### 1. Frontend (`src/pages/SmartExpositor.tsx`)
-- **Modal de Checkout Refatorado**: Máquina de estados com 5 passos (`summary`, `generating`, `qrcode`, `expired`, `error`).
-- **QR Code em Tela**: Exibe a imagem Base64 gerada pela API do Mercado Pago e um botão nativo de "Copiar Código Pix".
-- **Cronômetro Regressivo (UX)**: Cronômetro nativo de 10 minutos adicionado ao topo da tela do QR Code, informando o usuário visualmente sobre o tempo restante.
-- **Polling Ativo**: Verifica a tabela `vendas` a cada 3 segundos via frontend.
-- **Tratamento de Expiração**: Interrompe o polling automaticamente se o status mudar para `cancelado` (10 minutos de validade) ou se o cronômetro local zerar, exibindo uma tela de aviso com a opção "Tentar Novamente". Layout responsivo para celular corrigido (box amarelo legível sem quebra de flexbox).
+* **Modal de Checkout Refatorado**: Máquina de estados operando perfeitamente com 5 passos (`summary`, `generating`, `qrcode`, `expired`, `error`).
+* **Interface do QR Code**: Exibição da imagem Base64 gerada pela API do Mercado Pago acompanhada de um botão nativo de "Copiar Código Pix".
+* **Cronômetro Regressivo (UX)**: Implementação de um timer nativo de 10 minutos na tela de pagamento, oferecendo clareza ao usuário sobre a janela de validade da compra.
+* **Polling Ativo e Assíncrono**: O frontend verifica a tabela `vendas` a cada 3 segundos.
+* **Tratamento de Expiração**: Interrompe o polling automaticamente se o status mudar para `cancelado` (10 minutos de validade) ou se o cronômetro local zerar, exibindo uma tela de aviso com a opção "Tentar Novamente". 
+* **Responsividade**: Layout mobile corrigido para garantir a legibilidade dos boxes de aviso sem quebra de flexbox.
+* **Vitrine com Inventário em Tempo Real**: O `ProductCard` agora reflete o campo `quantidade_estoque` do Supabase:
+  * Produto com `quantidade_estoque <= 0` entra em modo **Esgotado**.
+  * **Visual**: card com `opacity-60`, imagem desaturada (`grayscale`), overlay com pílula "Esgotado" sobre a imagem.
+  * **Comportamento**: botão `+` trocado por `X` cinza, clique completamente desabilitado (`disabled + e.stopPropagation`), impossível adicionar ao carrinho.
+  * Ordenação por `ordem_exibicao` (respeitando a ordem do Drag and Drop do Admin) aplicada na query da vitrine.
+
+### 1b. Painel Admin (`src/pages/Admin.tsx` + `src/components/admin/`)
+* **Gestão Unificada de Estoque**: Aba separada de "Estoque" removida do menu. Controle de `quantidade_estoque` agora é feito inline na tabela de Produtos com botões `+` e `-` (atualização otimista no Supabase).
+* **Drag and Drop de Ordenação**: Tabela de Produtos usa `Reorder` do `framer-motion`. Arrastar e soltar uma linha salva automaticamente a `ordem_exibicao` no banco para todos os produtos afetados — a vitrine reflete imediatamente.
+* **Limpeza de Código**: Seção de pagamento via InfinitePay/InfiniteTag removida da aba "Configurações > Integrações" (100% substituído pelo Mercado Pago).
 
 ### 2. Backend (`src/lib/api/checkout.server.ts`)
-- **Nova Server Function (`createMercadoPagoPix`)**: Gera a cobrança direto no endpoint `/v1/payments`.
-- **Hardening do Payload**: 
-  - `transaction_amount` travado rigorosamente em 2 casas decimais usando `parseFloat(total.toFixed(2))` para evitar rejeição por ponto flutuante.
-  - Fallback do campo `payer.identification` configurado com CPF válido (`00000000000`) para atender as exigências de Sandbox do MP.
-- **Leitura Robusta de Envs**: Múltiplos fallbacks em cascata `(process.env || globalThis.__env || import.meta.env)` para combater a quebra de variáveis pelo bundler do Vite no Server-Side. Aplicado `.trim()` para combater espaços invisíveis.
-- **Token TEST Explícito**: Token provisório adicionado no código como *fallback* final para destravar o deploy enquanto as variáveis da Vercel são alinhadas.
-- **Expiração de Pix**: Manipulação de string de data (ISO 8601) para enviar `date_of_expiration` com +10 minutos.
+* **Integração MP (Produção)**: Rota `/v1/payments` operando com chaves definitivas de Produção armazenadas de forma segura no cofre da Vercel.
+* **Hardening do Payload**: `transaction_amount` travado rigorosamente em 2 casas decimais usando `parseFloat(total.toFixed(2))` para evitar rejeição por ponto flutuante.
+* **Dados de Guest Checkout**: Fallback do campo `payer.identification` configurado com CPF válido (`00000000000`) para burlar malhas finas de antifraude do MP.
+* **Leitura Robusta de Envs**: Múltiplos fallbacks em cascata `(process.env || globalThis.__env || import.meta.env)` e aplicação de `.trim()` para combater falhas de compilação do Vite e espaços invisíveis nas credenciais.
 
 ### 3. Webhook (`api/webhooks/mercadopago.ts`)
-- **Bypass do Framework**: O arquivo foi movido para a raiz (`api/`) virando uma Vercel Edge Function nativa, escapando do crash "Module Evaluation Error" que o Nitro/TanStack causava.
-- **Validação de Segurança (HMAC)**: Implementada validação criptográfica (anti-injeção) do header `x-signature` do MP usando `SubtleCrypto` com comparação anti-timing attack.
-- **Ciclo de Vida Completo**: Atualiza o banco tanto em caso de `approved` (acionando MQTT/fechadura) quanto em caso de `cancelled` (destravando a tela de expirado pro cliente).
+* **Bypass do Framework**: O arquivo foi movido para a raiz (`api/`) virando uma Vercel Edge Function nativa, escapando do crash "Module Evaluation Error".
+* **Validação de Segurança (HMAC)**: Implementada validação criptográfica (anti-injeção) do header `x-signature` do MP usando `SubtleCrypto` com comparação anti-timing attack.
+* **Ciclo de Vida Completo**: O banco é atualizado tanto em caso de `approved` (acionando MQTT) quanto em caso de `cancelled` (destravando a tela de expirado pro cliente).
+
+### 4. Hardware (ESP32) e Firmware
+* **Conectividade Básica**: Integração Wi-Fi e conexão MQTT estável com VPS Oracle via biblioteca `PubSubClient`.
+* **Sinal de Vida (Heartbeat)**: Envio periódico de status `online` a cada 5 segundos para monitoramento da placa.
+* **Refatoração para Máquina de Estados**: O código foi completamente reescrito para eliminar a função bloqueante `delay()`.
+* **Gatilho Assíncrono**: A leitura das mensagens MQTT (`client.loop()`) não é mais interrompida durante os 10 segundos de porta aberta ou durante a animação do letreiro LCD, evitando perda de comandos de aberturas simultâneas.
 
 ---
 
-## 🚨 Diagnóstico e Maior Desafio Atual
+## 🚨 Desafios Superados
 
-O erro exato enfrentado no último teste é:
-`Mercado Pago: The following parameters must be valid date and format (yyyy-MM-dd'T'HH:mm:ssz): date_of_expiration`
+### 1. O Bug do Fuso Horário na Expiração do Pix
+* **O Problema**: A API do Mercado Pago exige estritamente o formato `yyyy-MM-dd'T'HH:mm:ss.SSS-03:00`. O `.toISOString()` nativo gerava a data em UTC, e a concatenação manual do fuso adicionava 3 horas indevidas à expiração.
+* **A Solução**: Criação de uma função matemática que calcula a data atual + 10 minutos, subtrai 3 horas no objeto Date para simular o fuso de Brasília de forma universal, e concatena a string peça por peça usando `getUTC*()` e `padStart`.
 
-**A Causa e o Status Real:**
-Nós enviamos recentemente um commit (`76c52b8`) tentando consertar esse formato. O código original estava fatiando os milissegundos da string erradamente (gerando coisas como `2026-06-26T19:12:00.1:00`). O novo código usa `.toISOString().slice(0, 19) + '-03:00'`, que até formata corretamente visualmente (`2026-06-26T22:12:00-03:00`), mas introduz um bug silencioso:
-
-A função `toISOString()` converte a data atual para o fuso de Greenwich (UTC / GMT+0). Ao simplesmente "colar" o texto `-03:00` no final dessa string, nós estamos enviando a hora de Londres para o Mercado Pago e dizendo a eles que essa é a hora do Brasil. Isso efetivamente empurra a validade do Pix 3 horas a mais do que o permitido/esperado. 
-
-**✅ Bug Resolvido:** 
-O problema do `date_of_expiration` foi completamente resolvido no backend (`src/lib/api/checkout.server.ts`).
-
-A API do Mercado Pago exige estritamente o formato `yyyy-MM-dd'T'HH:mm:ss.SSS-03:00`.
-A solução matemática implementada foi:
-1. Calcular a data UTC (Date.now() + 10 min).
-2. Subtrair 3 horas do objeto Date para simular o fuso horário local de Brasília de forma universal, independente de onde o servidor da Vercel roda.
-3. Extrair peça por peça (ano, mês, dia, hora, minuto, segundo, milissegundo) usando os métodos `getUTC*()`, forçando o padding (`padStart`) para garantir 2 e 3 dígitos.
-4. Concatenar a string exata exigida pelo Mercado Pago, como: `2026-06-26T17:42:00.000-03:00`.
-
-Isso garante que a data seja 100% à prova de falhas de fuso horário, sem depender da formatação da string em `.toISOString()`.
+### 2. O Bloqueio do Processador ESP32 (Perda de Pacotes MQTT)
+* **O Problema**: A função de destravar a porta continha um `delay(10000)` somado a um loop de atrasos para o scroll do display LCD. Isso congelava a placa por quase 45 segundos, impedindo a recepção de novos comandos de abertura via webhook.
+* **A Solução**: Implementação de uma arquitetura Não-Bloqueante (Máquina de Estados) monitorando o tempo decorrido com `millis()`. O letreiro e o timer da fechadura agora correm em paralelo com o ouvinte do servidor MQTT.
 
 ---
 
 ## 🛣️ Próximos Passos (Plano de Ação)
-
-Com a expiração do Mercado Pago consertada, o foco agora é:
-1. **Validar a integração end-to-end:** Realizar um pagamento real via Pix na interface de expositor para confirmar que o webhook altera o status para `aprovado` no Supabase e que o ESP32 realiza a ação de hardware esperada.
+1. **Teste de Estresse na Venda**: Realizar múltiplas compras em sequência rápida para validar se a máquina de estados do ESP32 processa aberturas simultâneas / reset de timer sem engasgar.
+2. **Tratamento de Queda de Energia/Rede**: Mapear o comportamento do ESP32 caso a rede Wi-Fi caia no exato momento em que um webhook de pagamento tenta acionar o relé.
 
 ---
 
-## 📜 Histórico Recente de Commits
-- **(Refinamento de UX)**: Corrige layout flex do box de expiração no mobile e adiciona cronômetro regressivo na tela do QR Code Pix.
-- `75ef5f4`: fix(pix): constroi data de expiracao matematicamente em fuso local (-03:00)
-- `9695d1a`: fix(pix): adiciona token TEST como fallback explicito para destravar producao
-- `2bbaa6e`: fix(env): leitura robusta de env vars com trim() e fallback para globalThis.__env
-- `83ad93a`: feat(security): producao-ready Pix — HMAC webhook, expiracao 10min, tela de expirado
-- `4e56b9a`: fix(pix): atualiza token MP para chave de teste correta + hardening do payload
-- `98f1fc3`: feat(pix): integra Mercado Pago Checkout Transparente (Pix QR Code)
-- `f9581ec`: feat(checkout): Guest Checkout hibrido com telefone dinamico
+## 📜 Histórico Recente de Modificações e Commits
+* **Firmware ESP32**: Remoção completa de delays na função `destravar_porta` e implementação de controle de tempo via `millis()`.
+* **Produção Vercel**: Adição de chaves `MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET`.
+* `0d44436`: feat(admin): unifica estoque em Produtos, D&D para ordenacao e remove InfinitePay
+* `94d1be0`: fix(pix): remove CPF dummy do payload de producao para evitar antifraude
+* `75ef5f4`: fix(pix): constroi data de expiracao matematicamente em fuso local (-03:00)
+* `9695d1a`: fix(pix): adiciona token TEST como fallback explicito
+* `2bbaa6e`: fix(env): leitura robusta de env vars com trim()
+* `83ad93a`: feat(security): producao-ready Pix — HMAC webhook, expiracao 10min, tela de expirado
