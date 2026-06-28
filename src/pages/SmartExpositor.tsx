@@ -23,6 +23,7 @@ import {
   Check,
   Clock,
   Package,
+  AlertTriangle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
