@@ -416,9 +416,7 @@ export default function ProfilePage() {
               <div className="space-y-4">
                 {associacoes.length === 0 ? (
                   <div className="bg-white rounded-2xl p-6 border border-gray-100 flex flex-col items-center text-center shadow-sm">
-                    <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center mb-4 border border-purple-100">
-                      <Crown className="w-8 h-8 text-purple-500" />
-                    </div>
+                    <Crown className="w-12 h-12 text-slate-300 mb-4" />
                     <h3 className="font-bold text-gray-900 mb-2">Sem Clube de Benefícios</h3>
                     <p className="text-sm text-gray-500 mb-6">
                       Você ainda não faz parte de nenhum Grêmio. Procure o administrador local para solicitar acesso.
@@ -573,10 +571,8 @@ const TabButton = ({ active, onClick, icon: Icon, label }: { active: boolean, on
 );
 
 const EmptyState = ({ icon: Icon, message }: { icon: any, message: string }) => (
-  <div className="bg-white rounded-2xl p-8 border border-gray-100 flex flex-col items-center justify-center text-center shadow-sm">
-    <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
-      <Icon className="w-8 h-8 text-gray-300" />
-    </div>
-    <p className="text-sm font-medium text-gray-500 max-w-[200px]">{message}</p>
+  <div className="bg-white rounded-2xl p-10 border border-gray-100 flex flex-col items-center justify-center text-center shadow-sm">
+    <Icon className="w-12 h-12 text-slate-300 mb-4" />
+    <p className="text-sm font-medium text-slate-500 max-w-[200px]">{message}</p>
   </div>
 );

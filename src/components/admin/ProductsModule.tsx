@@ -15,6 +15,8 @@ import {
   Camera,
   GripVertical,
   Minus,
+  Construction,
+  Package,
 } from 'lucide-react';
 import { Reorder } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -463,12 +465,26 @@ const ProductsModule = () => {
             </thead>
             <Reorder.Group as="tbody" values={produtos} onReorder={handleReorder} className="block md:table-row-group divide-y md:divide-y divide-slate-700/50 text-slate-300 p-2 md:p-0">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center">
-                    <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-500 opacity-50" />
-                    <p className="mt-2 text-slate-500">Carregando produtos...</p>
-                  </td>
-                </tr>
+                [1, 2, 3, 4, 5].map(i => (
+                  <tr key={i} className="animate-pulse bg-[#1E293B] block md:table-row border-b border-slate-700/50 md:border-none mb-4 md:mb-0">
+                    <td className="hidden md:table-cell px-6 py-4"><div className="w-4 h-4 bg-slate-700 rounded" /></td>
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <div className="flex items-center gap-3 w-full">
+                        <div className="w-10 h-10 rounded-xl bg-slate-700 shrink-0 hidden md:block" />
+                        <div className="space-y-2 w-full">
+                          <div className="h-4 w-1/2 bg-slate-700 rounded" />
+                          <div className="h-3 w-1/3 bg-slate-700/50 rounded hidden md:block" />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-4 w-16 bg-slate-700 rounded" /></td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-4 w-16 bg-slate-700 rounded" /></td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-4 w-20 bg-slate-700 rounded" /></td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-6 w-24 bg-slate-700 rounded-md" /></td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-6 w-16 bg-slate-700 rounded" /></td>
+                    <td className="hidden md:table-cell px-6 py-4"><div className="h-8 w-16 bg-slate-700 rounded ml-auto" /></td>
+                  </tr>
+                ))
               ) : produtos.length > 0 ? (
                 produtos.map((p) => (
                   <Reorder.Item as="tr" value={p} key={p.id} className={cn("block md:table-row bg-[#1E293B] hover:bg-slate-800/30 transition-colors mb-4 md:mb-0 border border-slate-700 md:border-none rounded-xl md:rounded-none shadow-sm md:shadow-none overflow-hidden", !p.ativo && "opacity-50")}>
@@ -486,7 +502,9 @@ const ProductsModule = () => {
                           {p.imagem_url ? (
                             <img src={p.imagem_url} alt={p.nome} className="w-full h-full object-cover" />
                           ) : (
-                            <ImageIcon className="w-4 h-4 text-slate-600" />
+                            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-700/50">
+                              <Package className="w-4 h-4 text-slate-600 opacity-50" />
+                            </div>
                           )}
                         </div>
                         <div className="min-w-0">
@@ -595,8 +613,14 @@ const ProductsModule = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500">
-                    Nenhum produto cadastrado. Clique em "Novo Produto" para começar.
+                  <td colSpan={8} className="px-6 py-16 text-center">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="w-16 h-16 bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
+                        <Package className="w-8 h-8 text-slate-500" />
+                      </div>
+                      <p className="text-slate-400 font-medium">Nenhum produto cadastrado.</p>
+                      <p className="text-slate-500 text-sm mt-1">Clique em "Novo Produto" para começar.</p>
+                    </div>
                   </td>
                 </tr>
               )}

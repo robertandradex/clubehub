@@ -537,10 +537,28 @@ const AdminPanel = () => {
                             </td>
                           </tr>
                         ))
+                      ) : loading ? (
+                        [1, 2, 3].map(i => (
+                          <tr key={i} className="animate-pulse bg-[#1E293B] block md:table-row border-b border-slate-700/50 md:border-none mb-4 md:mb-0">
+                            <td className="hidden md:table-cell px-6 py-4"><div className="h-4 w-32 bg-slate-700 rounded" /></td>
+                            <td className="flex justify-between items-center md:table-cell px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
+                              <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Valor</span>
+                              <div className="h-4 w-16 bg-slate-700 rounded" />
+                            </td>
+                            <td className="hidden md:table-cell px-6 py-4"><div className="h-6 w-20 bg-slate-700 rounded-full" /></td>
+                            <td className="hidden md:table-cell px-6 py-4"><div className="h-4 w-16 bg-slate-700 rounded ml-auto" /></td>
+                          </tr>
+                        ))
                       ) : (
                         <tr>
-                          <td colSpan={4} className="px-6 py-10 text-center text-slate-500">
-                            {loading ? 'Carregando vendas...' : 'Nenhuma venda registrada ainda.'}
+                          <td colSpan={4} className="px-6 py-16 text-center">
+                            <div className="flex flex-col items-center justify-center">
+                              <div className="w-16 h-16 bg-slate-800/50 rounded-full flex items-center justify-center mb-4">
+                                <ShoppingCart className="w-8 h-8 text-slate-500" />
+                              </div>
+                              <p className="text-slate-400 font-medium">Nenhuma venda registrada ainda.</p>
+                              <p className="text-slate-500 text-sm mt-1">As vendas do seu expositor aparecerão aqui.</p>
+                            </div>
                           </td>
                         </tr>
                       )}

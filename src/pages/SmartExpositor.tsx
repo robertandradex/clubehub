@@ -21,8 +21,8 @@ import {
   User as UserIcon,
   Copy,
   Check,
-  AlertTriangle,
   Clock,
+  Package,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
@@ -1254,10 +1254,8 @@ const SmartExpositorPage = () => {
 
         {products.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-              <ShoppingBag className="text-gray-300" size={32} />
-            </div>
-            <p className="text-gray-400 font-medium">Nenhum produto disponível no momento.</p>
+            <ShoppingBag className="w-12 h-12 text-slate-300 mb-4" />
+            <p className="text-slate-400 font-medium">Nenhum produto disponível no momento.</p>
           </div>
         )}
       </main>
@@ -1336,6 +1334,19 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
   const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
   const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
   const outOfStock = product.quantidade_estoque <= 0;
+  const [addState, setAddState] = React.useState<'idle' | 'loading' | 'success'>('idle');
+
+  const handleAddClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (outOfStock || addState !== 'idle') return;
+    
+    setAddState('loading');
+    setTimeout(() => {
+      onAdd();
+      setAddState('success');
+      setTimeout(() => setAddState('idle'), 1000);
+    }, 250); // micro-interação premium com delay suave
+  };
 
   return (
     <motion.div
@@ -1359,8 +1370,8 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
             className={cn("w-full h-full object-cover transition-all", outOfStock && "grayscale")} 
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <ImageIcon className="w-8 h-8 text-gray-200" />
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
+            <Package className="w-8 h-8 text-slate-300 opacity-50" />
           </div>
         )}
 
@@ -1408,19 +1419,27 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
           </div>
 
           <button
-            onClick={outOfStock ? (e) => e.stopPropagation() : onAdd}
-            disabled={outOfStock}
+            onClick={handleAddClick}
+            disabled={outOfStock || addState !== 'idle'}
             className={cn(
               "w-9 h-9 rounded-full flex items-center justify-center shadow-md transition-all",
               outOfStock 
                 ? "bg-gray-200 cursor-not-allowed" 
-                : "bg-green-600 hover:bg-green-500 text-white active:scale-90"
+                : addState === 'success'
+                  ? "bg-emerald-500 text-white"
+                  : "bg-green-600 hover:bg-green-500 text-white active:scale-90"
             )}
             title={outOfStock ? 'Produto esgotado' : 'Adicionar ao carrinho'}
           >
-            {outOfStock 
-              ? <X size={16} className="text-gray-400" />
-              : <Plus size={18} />}
+            {outOfStock ? (
+              <X size={16} className="text-gray-400" />
+            ) : addState === 'loading' ? (
+              <Loader2 size={16} className="animate-spin text-white" />
+            ) : addState === 'success' ? (
+              <Check size={16} className="text-white" />
+            ) : (
+              <Plus size={18} />
+            )}
           </button>
         </div>
       </div>
