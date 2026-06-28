@@ -16,6 +16,7 @@ import {
   ShoppingBag,
   Settings,
   Crown,
+  Unlock,
 } from 'lucide-react';
 import ProductsModule from '@/components/admin/ProductsModule';
 import ConfigModule from '@/components/admin/ConfigModule';
@@ -498,18 +499,32 @@ const AdminPanel = () => {
                             </td>
                             <td className="px-4 md:px-6 py-3 md:py-4">
                               <span className="font-semibold text-white text-sm whitespace-nowrap">
-                                R$ {venda.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                {venda.valor === 0 
+                                  ? "—" 
+                                  : `R$ ${venda.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                               </span>
                             </td>
                             <td className="px-4 md:px-6 py-3 md:py-4">
-                              <span className={cn(
-                                "px-2.5 md:px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap",
-                                venda.status_pagamento === 'pago' 
-                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" 
-                                  : "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                              )}>
-                                {venda.status_pagamento === 'pago' ? 'Aprovado' : 'Pendente'}
-                              </span>
+                              {venda.valor === 0 ? (
+                                <span className="px-2.5 md:px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap bg-slate-500/10 text-slate-400 border-slate-500/20 flex items-center gap-1 w-max">
+                                  <Unlock className="w-3 h-3" /> Abertura Admin
+                                </span>
+                              ) : (
+                                <span className={cn(
+                                  "px-2.5 md:px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap inline-flex items-center w-max",
+                                  venda.status_pagamento === 'aprovado' || venda.status_pagamento === 'pago'
+                                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                                    : venda.status_pagamento === 'cancelado'
+                                      ? "bg-red-500/10 text-red-400 border-red-500/20"
+                                      : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                                )}>
+                                  {venda.status_pagamento === 'aprovado' || venda.status_pagamento === 'pago' 
+                                    ? 'Aprovado' 
+                                    : venda.status_pagamento === 'cancelado' 
+                                      ? 'Cancelado' 
+                                      : 'Pendente'}
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 md:px-6 py-3 md:py-4 text-right text-slate-500 text-xs font-mono">
                               #{venda.id.slice(0, 8)}

@@ -22,6 +22,8 @@ Consolidar a operação "Vending Machine" com o Checkout Transparente do Mercado
 * **Gestão Unificada de Estoque**: Aba separada de "Estoque" removida do menu. Controle de `quantidade_estoque` agora é feito inline na tabela de Produtos com botões `+` e `-` (atualização otimista no Supabase).
 * **Drag and Drop de Ordenação**: Tabela de Produtos usa `Reorder` do `framer-motion`. Arrastar e soltar uma linha salva automaticamente a `ordem_exibicao` no banco para todos os produtos afetados — a vitrine reflete imediatamente.
 * **Limpeza de Código**: Seção de pagamento via InfinitePay/InfiniteTag removida da aba "Configurações > Integrações" (100% substituído pelo Mercado Pago).
+* **Dashboard de Vendas**: A tabela "Últimas Vendas" agora lê dinamicamente a coluna `status_pagamento` ('aprovado', 'cancelado', 'pendente') e renderiza as badges corretas.
+* **Abertura Manual**: Compras com `valor === 0` (acionadas pelo botão do Admin) são exibidas no histórico com um traço "—" no valor e uma badge especial cinza de "Abertura Admin".
 
 ### 2. Backend (`src/lib/api/checkout.server.ts`)
 * **Integração MP (Produção)**: Rota `/v1/payments` operando com chaves definitivas de Produção armazenadas de forma segura no cofre da Vercel.
