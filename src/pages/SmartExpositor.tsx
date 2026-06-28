@@ -73,15 +73,126 @@ const SkeletonHeader = () => (
 );
 
 const SkeletonCard = () => (
-  <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 animate-pulse">
-    <div className="aspect-square rounded-xl bg-gray-200 mb-3" />
-    <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-    <div className="flex justify-between items-center">
-      <div className="h-4 bg-gray-200 rounded w-1/4" />
-      <div className="w-9 h-9 bg-gray-200 rounded-full" />
+  <div className="bg-white rounded-2xl shadow-sm animate-pulse overflow-hidden">
+    <div className="aspect-square bg-gray-200" />
+    <div className="p-3 space-y-2">
+      <div className="h-4 bg-gray-200 rounded w-3/4" />
+      <div className="h-3 bg-gray-200 rounded w-1/2" />
+      <div className="h-8 bg-gray-100 rounded-lg w-full mt-2" />
     </div>
   </div>
 );
+
+// ── Product Detail Bottom Sheet ──────────────────────────
+const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClose }: {
+  product: StoreProduct | null;
+  isAssociado: boolean;
+  onAdd: () => void;
+  onRemove: () => void;
+  qty: number;
+  onClose: () => void;
+}) => {
+  if (!product) return null;
+  const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
+  const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
+  const outOfStock = product.quantidade_estoque <= 0;
+
+  const handleAdd = () => {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
+    onAdd();
+  };
+
+  return (
+    <motion.div
+      initial={{ y: '100%' }}
+      animate={{ y: 0 }}
+      exit={{ y: '100%' }}
+      transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+      className="fixed inset-x-0 bottom-0 z-[55] bg-white rounded-t-3xl shadow-2xl max-h-[90vh] overflow-y-auto"
+    >
+      {/* Drag handle */}
+      <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3 mb-0" />
+
+      {/* Image */}
+      <div className="relative w-full aspect-square bg-gray-50 max-h-72 overflow-hidden">
+        {product.imagem_url ? (
+          <img src={product.imagem_url} alt={product.nome} className={cn("w-full h-full object-cover", outOfStock && "grayscale opacity-60")} />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
+            <Package className="w-16 h-16 text-slate-300 opacity-40" />
+          </div>
+        )}
+        <button onClick={onClose} className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/30 backdrop-blur-sm flex items-center justify-center">
+          <X size={16} className="text-white" />
+        </button>
+        {/* Badges */}
+        <div className="absolute top-3 left-3 flex flex-col gap-1">
+          {product.destaque && (
+            <span className="bg-amber-400 text-amber-900 text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
+              <Star className="w-2.5 h-2.5 fill-amber-900" /> Destaque
+            </span>
+          )}
+          {hasDiscount && (
+            <span className="bg-purple-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
+              <Crown className="w-2.5 h-2.5" /> Preço Sócio
+            </span>
+          )}
+        </div>
+        {outOfStock && (
+          <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
+            <span className="bg-gray-900/80 text-white text-sm font-bold px-4 py-2 rounded-full backdrop-blur-[2px]">Esgotado</span>
+          </div>
+        )}
+      </div>
+
+      <div className="p-5 pb-8">
+        <h2 className="text-xl font-bold text-gray-900 mb-1 leading-tight">{product.nome}</h2>
+        {product.descricao && (
+          <p className="text-sm text-gray-500 leading-relaxed mb-4">{product.descricao}</p>
+        )}
+
+        <div className="flex items-end gap-2 mb-6">
+          {hasDiscount && (
+            <span className="text-sm text-gray-400 line-through">R$ {Number(product.preco).toFixed(2)}</span>
+          )}
+          <span className={cn("text-2xl font-black", hasDiscount ? "text-purple-600" : "text-gray-900")}>
+            R$ {Number(displayPrice).toFixed(2)}
+          </span>
+        </div>
+
+        {!outOfStock && (
+          qty === 0 ? (
+            <button
+              onClick={handleAdd}
+              className="w-full py-4 rounded-2xl font-bold text-white text-base active:scale-[0.98] transition-transform shadow-lg"
+              style={{ backgroundColor: BRAND }}
+            >
+              Adicionar ao Pedido
+            </button>
+          ) : (
+            <div className="flex items-center justify-between bg-[#EA1D2C]/5 rounded-2xl p-1">
+              <button
+                onClick={onRemove}
+                className="w-12 h-12 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                style={{ backgroundColor: BRAND }}
+              >
+                <Minus size={20} className="text-white" />
+              </button>
+              <span className="text-2xl font-black text-gray-900">{qty}</span>
+              <button
+                onClick={handleAdd}
+                className="w-12 h-12 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                style={{ backgroundColor: BRAND }}
+              >
+                <Plus size={20} className="text-white" />
+              </button>
+            </div>
+          )
+        )}
+      </div>
+    </motion.div>
+  );
+};
 
 // ── Login Gate (blocks access until auth) ────────────────
 const LoginGate = ({ message, onLoginClick }: { message: string, onLoginClick: () => void }) => (
@@ -588,11 +699,11 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
         {/* Drag handle */}
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
 
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold text-gray-800">
-            {step === 'summary' && 'Sua Sacola'}
+        <div className="flex justify-between items-center mb-5">
+          <h2 className="text-xl font-bold text-gray-900">
+            {step === 'summary' && 'Seu Pedido'}
             {step === 'generating' && 'Gerando Pix...'}
-            {step === 'qrcode' && 'Pague com Pix'}
+            {step === 'qrcode' && 'Última etapa!'}
             {step === 'expired' && 'Pix Expirado'}
             {step === 'error' && 'Atenção'}
           </h2>
@@ -604,48 +715,56 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
         {/* ── SUMMARY ──────────────────────────────────── */}
         {step === 'summary' && (
           <div className="flex flex-col">
-            <div className="space-y-3 mb-8">
+            <div className="divide-y divide-gray-100 mb-5">
               {items.map((item) => (
-                <div key={item.id} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+                <div key={item.id} className="flex items-center gap-3 py-3">
+                  {/* Miniatura */}
                   {item.imagem_url ? (
-                    <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-lg object-cover" />
+                    <img src={item.imagem_url} alt={item.nome} className="w-12 h-12 rounded-xl object-cover shrink-0" />
                   ) : (
-                    <div className="w-12 h-12 rounded-lg bg-gray-200 flex items-center justify-center">
-                      <ImageIcon className="w-5 h-5 text-gray-400" />
+                    <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-5 h-5 text-gray-300" />
                     </div>
                   )}
+                  {/* Nome */}
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800 truncate">{item.nome}</p>
-                    <p className="text-xs text-gray-400">{item.quantity}x R$ {Number(item.preco).toFixed(2)}</p>
+                    <p className="text-sm font-semibold text-gray-800 truncate">{item.nome}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">R$ {Number(item.preco).toFixed(2)} cada</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => removeItem(item.id)}
-                      className="w-7 h-7 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center active:scale-90 transition-transform">
-                      <Minus size={14} />
+                  {/* Controle [ - Qtd + ] */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => removeItem(item.id)}
+                      className="w-7 h-7 rounded-full border flex items-center justify-center active:scale-90 transition-transform"
+                      style={{ borderColor: BRAND, color: BRAND }}
+                    >
+                      <Minus size={13} />
                     </button>
-                    <span className="text-sm font-bold text-gray-800 w-5 text-center">{item.quantity}</span>
-                    <button onClick={() => useCart.getState().addItem(item)}
+                    <span className="text-sm font-black w-5 text-center" style={{ color: BRAND }}>{item.quantity}</span>
+                    <button
+                      onClick={() => useCart.getState().addItem(item)}
                       className="w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
-                      style={{ backgroundColor: BRAND }}>
-                      <Plus size={14} />
+                      style={{ backgroundColor: BRAND }}
+                    >
+                      <Plus size={13} />
                     </button>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="border-t pt-4 mb-4">
-              <div className="flex justify-between items-center mb-6">
-                <span className="text-gray-500">Total</span>
-                <span className="text-2xl font-bold text-gray-900">R$ {totalPrice().toFixed(2)}</span>
+            <div className="border-t pt-4">
+              <div className="flex justify-between items-center mb-4">
+                <span className="text-gray-500 text-sm">Total do pedido</span>
+                <span className="text-2xl font-black text-gray-900">R$ {totalPrice().toFixed(2)}</span>
               </div>
               <button
                 onClick={handleGeneratePix}
                 disabled={isProcessing}
-                className="w-full text-white py-4 rounded-2xl font-bold text-lg active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
-                style={{ backgroundColor: '#00b37e' }}
+                className="w-full text-white py-4 rounded-2xl font-bold text-base active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                style={{ backgroundColor: BRAND }}
               >
-                <QrCode className="w-5 h-5" /> PAGAR COM PIX
+                <QrCode className="w-5 h-5" /> Confirmar Pedido — R$ {totalPrice().toFixed(2)}
               </button>
             </div>
           </div>
@@ -665,19 +784,20 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
         {/* ── QR CODE ──────────────────────────────────── */}
         {step === 'qrcode' && (
           <div className="flex flex-col items-center">
-            {/* Cronômetro */}
-            <div className="bg-orange-50 border border-orange-200 text-orange-700 px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 mb-4 shadow-sm">
-              <Clock size={16} className="text-orange-500" />
-              Expira em {Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}
+            {/* Timer laranja urgente */}
+            <div className="flex items-center gap-1.5 mb-4">
+              <Clock size={15} className="text-orange-500" />
+              <span className="text-orange-500 font-medium text-sm">
+                Expira em {Math.floor(timeLeft / 60).toString().padStart(2, '0')}:{(timeLeft % 60).toString().padStart(2, '0')}
+              </span>
             </div>
 
-            {/* Instrução */}
             <p className="text-sm text-gray-500 mb-4 text-center">
               Escaneie o QR Code ou copie o código abaixo no seu app de banco.
             </p>
 
-            {/* QR Code Image */}
-            <div className="border-4 border-emerald-400 rounded-2xl p-2 mb-4 shadow-lg">
+            {/* QR Code — fundo branco puro, borda sutil */}
+            <div className="bg-white border border-gray-200 rounded-2xl p-4 mb-4 shadow-sm">
               <img
                 src={`data:image/png;base64,${qrCodeBase64}`}
                 alt="QR Code Pix"
@@ -685,17 +805,19 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
               />
             </div>
 
-            {/* Valor */}
             <p className="text-2xl font-black text-gray-900 mb-5">
               R$ {totalPrice().toFixed(2)}
             </p>
 
-            {/* Copia e Cola */}
+            {/* Botão Copiar — Verde Sucesso */}
             <button
               onClick={handleCopy}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm border-2 border-emerald-400 text-emerald-700 bg-emerald-50 active:scale-[0.98] transition-all mb-4"
+              className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-bold text-white active:scale-[0.98] transition-all mb-4"
+              style={{ backgroundColor: copied ? '#16a34a' : '#22C55E' }}
             >
-              {copied ? <><Check className="w-4 h-4" /> Código copiado!</> : <><Copy className="w-4 h-4" /> Copiar código Pix</>}
+              {copied
+                ? <><Check className="w-5 h-5" /> Código copiado!</>
+                : <><Copy className="w-5 h-5" /> Copiar código Pix</>}
             </button>
 
             {/* Polling status */}
@@ -1010,8 +1132,12 @@ const SmartExpositorPage = () => {
   const featuredProducts = products.filter(p => p.destaque);
   const regularProducts = products.filter(p => !p.destaque);
 
+  const [selectedProduct, setSelectedProduct] = React.useState<StoreProduct | null>(null);
+
+  const getQty = (productId: string) => items.find(i => i.id === productId)?.quantity || 0;
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
+    <div className="min-h-screen bg-[#F3F4F6] pb-28">
 
       {/* ── Payment Verification Overlay ───────────────────────── */}
       <AnimatePresence>
@@ -1084,13 +1210,12 @@ const SmartExpositorPage = () => {
         )}
       </AnimatePresence>
 
-      {/* ── Compact Header ──────────────────────────── */}
-      <header className="bg-white sticky top-0 z-30 border-b border-gray-100 shadow-sm">
+      {/* ── Header Profissional ──────────────────────── */}
+      <header className="bg-white sticky top-0 z-50 shadow-sm">
         <div className="px-4 py-3">
-          {/* Single compact row */}
           <div className="flex items-center gap-3">
-            {/* Logo small */}
-            <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 overflow-hidden shrink-0">
+            {/* Logo circular */}
+            <div className="w-10 h-10 rounded-full bg-gray-50 border border-gray-100 overflow-hidden shrink-0">
               {hasLogo ? (
                 <img src={config!.logo_url} alt="Logo" className="w-full h-full object-cover" />
               ) : (
@@ -1100,39 +1225,31 @@ const SmartExpositorPage = () => {
               )}
             </div>
 
-            {/* Name + Tags */}
+            {/* Nome + Status */}
             <div className="flex-1 min-w-0">
-              <h1 className="text-base font-bold text-gray-900 truncate leading-tight">{displayName}</h1>
+              <h1 className="text-sm font-bold text-gray-900 truncate leading-tight">{displayName}</h1>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">
-                  <CheckCircle2 size={9} /> Aberto
-                </span>
+                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                <span className="text-xs text-gray-500">Aberto</span>
                 {isAssociado && (
-                  <span className="flex items-center gap-0.5 text-[9px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100">
-                    <Crown size={9} /> Membro
+                  <span className="flex items-center gap-0.5 text-[9px] font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full border border-purple-100 ml-1">
+                    <Crown size={8} /> Sócio
                   </span>
                 )}
               </div>
             </div>
 
-            {/* ID Badge */}
-            <div className="text-[10px] font-mono text-gray-400 bg-gray-50 border border-gray-100 px-2 py-1 rounded-lg shrink-0 hidden sm:block">
-              #{expId?.substring(0, 6) || 'PDV'}
-            </div>
-
-            {/* Auth Button */}
+            {/* Auth Button Ghost */}
             {user ? (
               <div className="relative shrink-0">
                 <button 
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-full py-1 pl-1 pr-2.5 hover:bg-gray-100 transition-colors"
+                  className="w-9 h-9 rounded-full flex items-center justify-center bg-gray-100 hover:bg-gray-200 transition-colors"
+                  title={user.user_metadata?.nome || 'Minha conta'}
                 >
-                  <div className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center text-white text-[10px] font-bold">
+                  <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: BRAND }}>
                     {user.user_metadata?.nome?.charAt(0) || user.email?.charAt(0).toUpperCase()}
                   </div>
-                  <span className="text-gray-700 text-xs font-medium truncate max-w-[60px]">
-                    {user.user_metadata?.nome?.split(' ')[0] || 'Conta'}
-                  </span>
                 </button>
 
                 {isDropdownOpen && typeof document !== 'undefined' && ReactDOM.createPortal(
@@ -1146,42 +1263,40 @@ const SmartExpositorPage = () => {
                       className="fixed right-2 top-14 w-52 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden"
                       style={{ zIndex: 9999 }}
                     >
-                      <div className="py-1.5">
-                        <Link
-                          to="/profile"
-                          onClick={() => setIsDropdownOpen(false)}
-                          className="block px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 no-underline"
-                          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                        >
-                          <UserIcon className="w-4 h-4 text-gray-400" />
-                          Minha Conta
-                        </Link>
-                        
-                        {(userRole === 'admin' || userRole === 'superadmin') && (
+                        <div className="py-1.5">
                           <Link
-                            to="/admin"
+                            to="/profile"
                             onClick={() => setIsDropdownOpen(false)}
-                            className="block px-4 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 no-underline"
-                            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                            className="block px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 no-underline flex items-center gap-2"
                           >
-                            <Store className="w-4 h-4 text-emerald-500" />
-                            Painel Admin
+                            <UserIcon className="w-4 h-4 text-gray-400" />
+                            Minha Conta
                           </Link>
-                        )}
+
+                          {(userRole === 'admin' || userRole === 'superadmin') && (
+                            <Link
+                              to="/admin"
+                              onClick={() => setIsDropdownOpen(false)}
+                              className="block px-4 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 no-underline flex items-center gap-2"
+                            >
+                              <Store className="w-4 h-4 text-emerald-500" />
+                              Painel Admin
+                            </Link>
+                          )}
                         
-                        <div className="h-px bg-gray-100 my-1" />
+                          <div className="h-px bg-gray-100 my-1" />
                         
-                        <button 
-                          onClick={() => {
-                            setIsDropdownOpen(false);
-                            handleLogout();
-                          }}
-                          className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-2"
-                        >
-                          <LogOut className="w-4 h-4" />
-                          Sair
-                        </button>
-                      </div>
+                          <button 
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              handleLogout();
+                            }}
+                            className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-2"
+                          >
+                            <LogOut className="w-4 h-4" />
+                            Sair
+                          </button>
+                        </div>
                     </div>
                   </>,
                   document.body
@@ -1190,9 +1305,10 @@ const SmartExpositorPage = () => {
             ) : (
               <button 
                 onClick={() => setIsAuthModalOpen(true)}
-                className="flex items-center gap-1.5 bg-gray-900 text-white px-3.5 py-1.5 rounded-full text-xs font-bold shadow-sm active:scale-95 transition-transform shrink-0"
+                className="w-9 h-9 rounded-full flex items-center justify-center border border-gray-200 bg-white hover:bg-gray-50 transition-colors shrink-0"
+                title="Entrar"
               >
-                <LogIn size={13} /> Entrar
+                <UserIcon size={18} className="text-gray-500" />
               </button>
             )}
           </div>
@@ -1211,6 +1327,29 @@ const SmartExpositorPage = () => {
         )}
       </header>
 
+      {/* ── Product Detail Bottom Sheet ──────────────────── */}
+      <AnimatePresence>
+        {selectedProduct && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/40 z-[54]"
+              onClick={() => setSelectedProduct(null)}
+            />
+            <ProductDetailSheet
+              product={selectedProduct}
+              isAssociado={isAssociado}
+              qty={getQty(selectedProduct.id)}
+              onAdd={() => handleAddToCart(selectedProduct)}
+              onRemove={() => useCart.getState().removeItem(selectedProduct.id)}
+              onClose={() => setSelectedProduct(null)}
+            />
+          </>
+        )}
+      </AnimatePresence>
+
       {/* ── Featured products ─────────────────────────── */}
       {featuredProducts.length > 0 && (
         <section className="px-4 mt-2 mb-4">
@@ -1224,7 +1363,10 @@ const SmartExpositorPage = () => {
                 key={product.id}
                 product={product}
                 isAssociado={isAssociado}
+                qty={getQty(product.id)}
                 onAdd={() => handleAddToCart(product)}
+                onRemove={() => useCart.getState().removeItem(product.id)}
+                onOpenDetail={() => setSelectedProduct(product)}
                 featured
               />
             ))}
@@ -1245,7 +1387,10 @@ const SmartExpositorPage = () => {
                   key={product.id}
                   product={product}
                   isAssociado={isAssociado}
+                  qty={getQty(product.id)}
                   onAdd={() => handleAddToCart(product)}
+                  onRemove={() => useCart.getState().removeItem(product.id)}
+                  onOpenDetail={() => setSelectedProduct(product)}
                 />
               ))}
             </div>
@@ -1264,23 +1409,26 @@ const SmartExpositorPage = () => {
       <AnimatePresence>
         {items.length > 0 && !isCheckoutOpen && (
           <motion.div
+            key={totalItems()}
             initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
+            animate={{ y: 0, opacity: 1, scale: [1, 1.03, 1] }}
             exit={{ y: 100, opacity: 0 }}
-            className="fixed bottom-5 inset-x-4 z-40"
+            transition={{ scale: { duration: 0.3, ease: 'easeOut' } }}
+            className="fixed bottom-4 inset-x-4 z-40"
           >
             <button
               onClick={() => setIsCheckoutOpen(true)}
-              className="w-full text-white flex items-center justify-between p-4 rounded-2xl shadow-2xl active:scale-[0.98] transition-transform"
+              className="w-full text-white flex items-center p-3.5 rounded-xl shadow-2xl active:scale-[0.98] transition-transform"
               style={{ backgroundColor: BRAND }}
             >
-              <div className="flex items-center gap-3">
-                <div className="bg-white/20 w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold">
-                  {totalItems()}
-                </div>
-                <span className="font-bold">Ver Sacola</span>
+              {/* Qtd */}
+              <div className="bg-black/20 px-2.5 py-1 rounded-lg text-sm font-bold mr-3 shrink-0">
+                {totalItems()}
               </div>
-              <span className="font-bold text-lg">R$ {totalPrice().toFixed(2)}</span>
+              {/* Label central */}
+              <span className="flex-1 text-center font-semibold text-sm">Ver sacola</span>
+              {/* Total */}
+              <span className="font-bold text-sm shrink-0">R$ {totalPrice().toFixed(2)}</span>
             </button>
           </motion.div>
         )}
@@ -1325,27 +1473,34 @@ const SmartExpositorPage = () => {
 };
 
 // ── Product Card Component ───────────────────────────────
-const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
+const ProductCard = ({ product, isAssociado, onAdd, onRemove, qty, onOpenDetail, featured = false }: {
   product: StoreProduct;
   isAssociado: boolean;
   onAdd: () => void;
+  onRemove: () => void;
+  qty: number;
+  onOpenDetail: () => void;
   featured?: boolean;
 }) => {
   const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
   const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
   const outOfStock = product.quantidade_estoque <= 0;
-  const [addState, setAddState] = React.useState<'idle' | 'loading' | 'success'>('idle');
 
-  const handleAddClick = (e: React.MouseEvent) => {
+  const triggerHaptic = () => {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (outOfStock || addState !== 'idle') return;
-    
-    setAddState('loading');
-    setTimeout(() => {
-      onAdd();
-      setAddState('success');
-      setTimeout(() => setAddState('idle'), 1000);
-    }, 250); // micro-interação premium com delay suave
+    if (outOfStock) return;
+    triggerHaptic();
+    onAdd();
+  };
+
+  const handleRemove = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic();
+    onRemove();
   };
 
   return (
@@ -1353,16 +1508,19 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col overflow-hidden",
+        "bg-white rounded-2xl shadow-sm flex flex-col overflow-hidden",
         featured ? "w-40 shrink-0" : "",
         outOfStock && "opacity-60 select-none"
       )}
     >
-      {/* Image */}
-      <div className={cn(
-        "relative overflow-hidden bg-gray-50",
-        featured ? "h-36" : "aspect-square"
-      )}>
+      {/* Image — clicável abre detalhe */}
+      <div
+        onClick={outOfStock ? undefined : onOpenDetail}
+        className={cn(
+          "relative overflow-hidden bg-gray-50 cursor-pointer",
+          featured ? "h-36" : "aspect-square"
+        )}
+      >
         {product.imagem_url ? (
           <img 
             src={product.imagem_url} 
@@ -1371,7 +1529,7 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
-            <Package className="w-8 h-8 text-slate-300 opacity-50" />
+            <ShoppingBag className="w-8 h-8 text-gray-300" />
           </div>
         )}
 
@@ -1398,50 +1556,61 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
 
       {/* Info */}
       <div className="p-3 flex flex-col flex-1">
-        <h3 className="text-[13px] font-medium text-gray-800 line-clamp-2 mb-1 leading-tight">{product.nome}</h3>
-        {product.descricao && !featured && (
-          <p className="text-[10px] text-gray-400 line-clamp-1 mb-1.5">{product.descricao}</p>
-        )}
+        {/* Título com altura fixa para simetria de grid */}
+        <h3
+          onClick={outOfStock ? undefined : onOpenDetail}
+          className="text-[13px] font-medium text-gray-800 line-clamp-2 leading-tight h-10 mb-1 cursor-pointer"
+        >
+          {product.nome}
+        </h3>
 
-        <div className="mt-auto flex justify-between items-end">
-          <div>
-            {hasDiscount && (
-              <span className="text-[10px] text-gray-400 line-through block">
-                R$ {Number(product.preco).toFixed(2)}
-              </span>
-            )}
-            <span className={cn(
-              "text-sm font-bold",
-              hasDiscount ? "text-purple-600" : "text-gray-900"
-            )}>
-              R$ {Number(displayPrice).toFixed(2)}
+        {/* Preço */}
+        <div className="mb-2">
+          {hasDiscount && (
+            <span className="text-[10px] text-gray-400 line-through block">
+              R$ {Number(product.preco).toFixed(2)}
             </span>
-          </div>
-
-          <button
-            onClick={handleAddClick}
-            disabled={outOfStock || addState !== 'idle'}
-            className={cn(
-              "w-9 h-9 rounded-full flex items-center justify-center shadow-md transition-all",
-              outOfStock 
-                ? "bg-gray-200 cursor-not-allowed" 
-                : addState === 'success'
-                  ? "bg-emerald-500 text-white"
-                  : "bg-green-600 hover:bg-green-500 text-white active:scale-90"
-            )}
-            title={outOfStock ? 'Produto esgotado' : 'Adicionar ao carrinho'}
-          >
-            {outOfStock ? (
-              <X size={16} className="text-gray-400" />
-            ) : addState === 'loading' ? (
-              <Loader2 size={16} className="animate-spin text-white" />
-            ) : addState === 'success' ? (
-              <Check size={16} className="text-white" />
-            ) : (
-              <Plus size={18} />
-            )}
-          </button>
+          )}
+          <span className={cn(
+            "text-sm font-bold",
+            hasDiscount ? "text-purple-600" : "text-gray-900"
+          )}>
+            R$ {Number(displayPrice).toFixed(2)}
+          </span>
         </div>
+
+        {/* Controle de Quantidade / Botão Adicionar */}
+        {outOfStock ? (
+          <div className="flex items-center justify-center border border-gray-200 rounded-lg py-1.5 text-gray-400 text-xs font-medium gap-1">
+            <X size={12} /> Esgotado
+          </div>
+        ) : qty === 0 ? (
+          <button
+            onClick={handleAdd}
+            className="w-full border rounded-lg py-1.5 text-xs font-bold active:scale-95 transition-transform"
+            style={{ borderColor: BRAND, color: BRAND }}
+          >
+            Adicionar
+          </button>
+        ) : (
+          <div className="flex items-center justify-between rounded-lg overflow-hidden border" style={{ borderColor: BRAND }}>
+            <button
+              onClick={handleRemove}
+              className="flex-1 py-1.5 flex items-center justify-center active:bg-red-50 transition-colors"
+              style={{ color: BRAND }}
+            >
+              <Minus size={14} />
+            </button>
+            <span className="text-sm font-black px-3" style={{ color: BRAND }}>{qty}</span>
+            <button
+              onClick={handleAdd}
+              className="flex-1 py-1.5 flex items-center justify-center active:bg-red-50 transition-colors"
+              style={{ color: BRAND }}
+            >
+              <Plus size={14} />
+            </button>
+          </div>
+        )}
       </div>
     </motion.div>
   );
