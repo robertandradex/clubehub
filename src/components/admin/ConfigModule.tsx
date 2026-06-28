@@ -489,19 +489,19 @@ const ConfigModule = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+      <div className="flex flex-col md:flex-row gap-2 md:gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {tabs.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             onClick={() => setActiveTab(key)}
             className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all",
+              "flex items-center gap-2 px-4 py-3 md:py-2 w-full md:w-auto rounded-xl text-sm font-medium whitespace-nowrap transition-all",
               activeTab === key
-                ? "bg-blue-600/20 text-blue-400 border border-blue-500/30"
-                : "text-slate-500 hover:text-slate-300 hover:bg-slate-800/50 border border-transparent"
+                ? "bg-blue-600/20 text-blue-400 border border-blue-500/30 shadow-sm"
+                : "bg-slate-800/20 md:bg-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/50 border border-transparent"
             )}
           >
-            <Icon className="w-4 h-4" />
+            <Icon className="w-4 h-4 shrink-0" />
             {label}
           </button>
         ))}
