@@ -494,7 +494,7 @@ const AdminPanel = () => {
                             <td className="px-4 md:px-6 py-3 md:py-4 flex items-center gap-2 md:gap-3">
                               <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
                               <span className="text-slate-300 text-sm whitespace-nowrap">
-                                {format(new Date(venda.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                                {format(new Date(venda.created_at.endsWith('Z') || venda.created_at.includes('+') ? venda.created_at : venda.created_at + 'Z'), "dd/MM/yyyy HH:mm", { locale: ptBR })}
                               </span>
                             </td>
                             <td className="px-4 md:px-6 py-3 md:py-4">
