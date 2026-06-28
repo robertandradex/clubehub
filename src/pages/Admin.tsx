@@ -151,15 +151,15 @@ const SidebarNav = ({
           className={cn(
             "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group",
             activeTab === item.name 
-              ? "bg-blue-600/10 text-blue-400 border border-blue-600/20" 
+              ? "bg-white/10 text-white shadow-sm border border-white/5" 
               : "text-slate-400 hover:bg-slate-800 hover:text-slate-100"
           )}
         >
           <item.icon className={cn(
             "w-5 h-5",
-            activeTab === item.name ? "text-blue-400" : "text-slate-500 group-hover:text-slate-100"
+            activeTab === item.name ? "text-white" : "text-slate-500 group-hover:text-slate-100"
           )} />
-          <span className="font-medium">{item.name}</span>
+          <span className={cn(activeTab === item.name ? "font-bold" : "font-medium")}>{item.name}</span>
         </button>
       ))}
     </nav>
@@ -478,8 +478,8 @@ const AdminPanel = () => {
                   <button className="text-sm text-blue-400 hover:text-blue-300 transition-colors">Ver tudo</button>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left min-w-[500px]">
-                    <thead>
+                  <table className="w-full text-left min-w-full md:min-w-[500px]">
+                    <thead className="hidden md:table-header-group">
                       <tr className="bg-slate-800/50 text-slate-400 text-xs md:text-sm uppercase tracking-wider">
                         <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Data</th>
                         <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Valor</th>
@@ -487,31 +487,36 @@ const AdminPanel = () => {
                         <th className="px-4 md:px-6 py-3 md:py-4 font-semibold text-right">ID</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-700/50">
+                    <tbody className="block md:table-row-group divide-y md:divide-y divide-slate-700/50 p-3 md:p-0">
                       {lastSales.length > 0 ? (
                         lastSales.map((venda) => (
-                          <tr key={venda.id} className="hover:bg-slate-800/30 transition-colors">
-                            <td className="px-4 md:px-6 py-3 md:py-4 flex items-center gap-2 md:gap-3">
-                              <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
-                              <span className="text-slate-300 text-sm whitespace-nowrap">
-                                {format(new Date(venda.created_at.endsWith('Z') || venda.created_at.includes('+') ? venda.created_at : venda.created_at + 'Z'), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-                              </span>
+                          <tr key={venda.id} className="block md:table-row bg-[#1E293B] hover:bg-slate-800/30 transition-colors mb-4 md:mb-0 border border-slate-700 md:border-none rounded-xl md:rounded-none shadow-sm md:shadow-none overflow-hidden">
+                            <td className="flex justify-between items-center md:table-cell px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
+                              <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Data</span>
+                              <div className="flex items-center gap-2 md:gap-3 text-right md:text-left">
+                                <Calendar className="w-4 h-4 text-slate-500 shrink-0 hidden md:block" />
+                                <span className="text-slate-300 text-sm whitespace-nowrap">
+                                  {format(new Date(venda.created_at.endsWith('Z') || venda.created_at.includes('+') ? venda.created_at : venda.created_at + 'Z'), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                                </span>
+                              </div>
                             </td>
-                            <td className="px-4 md:px-6 py-3 md:py-4">
+                            <td className="flex justify-between items-center md:table-cell px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
+                              <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Valor</span>
                               <span className="font-semibold text-white text-sm whitespace-nowrap">
                                 {venda.valor === 0 
                                   ? "—" 
                                   : `R$ ${venda.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                               </span>
                             </td>
-                            <td className="px-4 md:px-6 py-3 md:py-4">
+                            <td className="flex justify-between items-center md:table-cell px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
+                              <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Status</span>
                               {venda.valor === 0 ? (
-                                <span className="px-2.5 md:px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap bg-slate-500/10 text-slate-400 border-slate-500/20 flex items-center gap-1 w-max">
+                                <span className="px-2.5 md:px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap bg-slate-500/10 text-slate-400 border-slate-500/20 flex items-center gap-1 w-max">
                                   <Unlock className="w-3 h-3" /> Abertura Admin
                                 </span>
                               ) : (
                                 <span className={cn(
-                                  "px-2.5 md:px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap inline-flex items-center w-max",
+                                  "px-2.5 md:px-3 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap inline-flex items-center w-max",
                                   venda.status_pagamento === 'aprovado' || venda.status_pagamento === 'pago'
                                     ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                                     : venda.status_pagamento === 'cancelado'
@@ -526,7 +531,8 @@ const AdminPanel = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="px-4 md:px-6 py-3 md:py-4 text-right text-slate-500 text-xs font-mono">
+                            <td className="flex justify-between items-center md:table-cell px-4 md:px-6 py-3 md:py-4 text-right text-slate-500 text-[11px] font-mono bg-slate-800/20 md:bg-transparent">
+                              <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">ID</span>
                               #{venda.id.slice(0, 8)}
                             </td>
                           </tr>

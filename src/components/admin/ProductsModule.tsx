@@ -448,8 +448,8 @@ const ProductsModule = () => {
       {/* ── Table ─────────────────────────────────────── */}
       <div className="bg-[#1E293B] rounded-2xl border border-slate-700 shadow-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left min-w-[800px]">
-            <thead>
+          <table className="w-full text-left min-w-full md:min-w-[800px]">
+            <thead className="hidden md:table-header-group">
               <tr className="bg-slate-800/50 text-slate-400 text-xs md:text-sm uppercase tracking-wider">
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold w-8">#</th>
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold">Produto</th>
@@ -461,7 +461,7 @@ const ProductsModule = () => {
                 <th className="px-4 md:px-6 py-3 md:py-4 font-semibold text-right">Ações</th>
               </tr>
             </thead>
-            <Reorder.Group as="tbody" values={produtos} onReorder={handleReorder} className="divide-y divide-slate-700/50 text-slate-300">
+            <Reorder.Group as="tbody" values={produtos} onReorder={handleReorder} className="block md:table-row-group divide-y md:divide-y divide-slate-700/50 text-slate-300 p-2 md:p-0">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="px-6 py-12 text-center">
@@ -471,41 +471,43 @@ const ProductsModule = () => {
                 </tr>
               ) : produtos.length > 0 ? (
                 produtos.map((p) => (
-                  <Reorder.Item as="tr" value={p} key={p.id} className={cn("hover:bg-slate-800/30 transition-colors", !p.ativo && "opacity-50")}>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
+                  <Reorder.Item as="tr" value={p} key={p.id} className={cn("block md:table-row bg-[#1E293B] hover:bg-slate-800/30 transition-colors mb-4 md:mb-0 border border-slate-700 md:border-none rounded-xl md:rounded-none shadow-sm md:shadow-none overflow-hidden", !p.ativo && "opacity-50")}>
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Ordem</span>
                       <div className="flex items-center gap-2">
                         <GripVertical className="w-4 h-4 text-slate-600 cursor-grab active:cursor-grabbing hover:text-white transition-colors shrink-0" />
                         <span className="text-slate-600 text-xs font-mono">{p.ordem_exibicao}</span>
                       </div>
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 overflow-hidden shrink-0">
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Produto</span>
+                      <div className="flex items-center gap-3 text-right md:text-left justify-end md:justify-start">
+                        <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 overflow-hidden shrink-0 hidden md:flex items-center justify-center">
                           {p.imagem_url ? (
                             <img src={p.imagem_url} alt={p.nome} className="w-full h-full object-cover" />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <ImageIcon className="w-4 h-4 text-slate-600" />
-                            </div>
+                            <ImageIcon className="w-4 h-4 text-slate-600" />
                           )}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-white truncate">{p.nome}</span>
+                          <div className="flex items-center gap-1.5 justify-end md:justify-start">
+                            <span className="font-medium text-white truncate max-w-[150px] md:max-w-none">{p.nome}</span>
                             {p.destaque && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />}
                           </div>
                           {p.descricao && (
-                            <p className="text-xs text-slate-500 truncate max-w-[200px]">{p.descricao}</p>
+                            <p className="text-xs text-slate-500 truncate max-w-[150px] md:max-w-[200px] text-right md:text-left">{p.descricao}</p>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Preço</span>
                       <span className="font-mono text-emerald-400 text-sm">
                         R$ {p.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </span>
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Associado</span>
                       {p.preco_associado ? (
                         <span className="font-mono text-purple-400 text-sm">
                           R$ {p.preco_associado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -514,7 +516,7 @@ const ProductsModule = () => {
                         <span className="text-slate-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
+                    <td className="hidden md:table-cell px-4 md:px-6 py-3 md:py-4 border-b border-slate-700/50 md:border-none">
                       {p.categorias?.nome ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">
                           <Tag className="w-2.5 h-2.5" />
@@ -524,8 +526,9 @@ const ProductsModule = () => {
                         <span className="text-slate-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
-                      <div className="flex items-center justify-center gap-3">
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 border-b border-slate-700/50 md:border-none">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Estoque</span>
+                      <div className="flex items-center justify-center md:justify-start gap-3">
                         <button 
                           onClick={() => updateStock(p, -1)}
                           className="w-6 h-6 flex items-center justify-center rounded-md bg-slate-700 hover:bg-slate-600 text-white transition-colors"
@@ -541,8 +544,9 @@ const ProductsModule = () => {
                         </button>
                       </div>
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4">
-                      <div className="flex items-center justify-center gap-2">
+                    <td className="flex justify-between items-center md:table-cell px-3 md:px-6 py-2 md:py-4 bg-slate-800/20 md:bg-transparent">
+                      <span className="md:hidden text-[10px] text-slate-500 font-bold uppercase tracking-wider">Ações</span>
+                      <div className="flex items-center justify-end md:justify-center gap-2">
                         <button
                           onClick={() => toggleField(p.id, 'ativo', p.ativo)}
                           className={cn(
@@ -563,9 +567,13 @@ const ProductsModule = () => {
                         >
                           <Star className={cn("w-4 h-4", p.destaque && "fill-amber-400")} />
                         </button>
+                        
+                        <div className="md:hidden w-px h-4 bg-slate-700 mx-1"></div>
+                        <button onClick={() => handleOpenModal(p)} className="md:hidden p-1.5 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-blue-400 transition-colors" title="Editar"><Pencil className="w-4 h-4" /></button>
+                        <button onClick={() => handleDelete(p)} className="md:hidden p-1.5 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-red-400 transition-colors" title="Excluir"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     </td>
-                    <td className="px-4 md:px-6 py-3 md:py-4 text-right">
+                    <td className="hidden md:table-cell px-4 md:px-6 py-3 md:py-4 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => handleOpenModal(p)}
