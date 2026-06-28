@@ -1414,9 +1414,8 @@ const ProductCard = ({ product, isAssociado, onAdd, featured = false }: {
               "w-9 h-9 rounded-full flex items-center justify-center shadow-md transition-all",
               outOfStock 
                 ? "bg-gray-200 cursor-not-allowed" 
-                : "text-white active:scale-90"
+                : "bg-green-600 hover:bg-green-500 text-white active:scale-90"
             )}
-            style={!outOfStock ? { backgroundColor: BRAND } : undefined}
             title={outOfStock ? 'Produto esgotado' : 'Adicionar ao carrinho'}
           >
             {outOfStock 

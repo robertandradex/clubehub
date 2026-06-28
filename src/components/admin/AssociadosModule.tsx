@@ -67,7 +67,12 @@ const generateInviteCode = (): string => {
   return code;
 };
 
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+const formatDate = (iso: string | null | undefined): string => {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('pt-BR');
+};
 
 // ── Component ────────────────────────────────────────────
 const AssociadosModule = () => {

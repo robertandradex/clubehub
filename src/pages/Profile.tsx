@@ -493,7 +493,14 @@ export default function ProfilePage() {
                 {compras.length === 0 ? (
                   <EmptyState icon={ShoppingBag} message="Você ainda não fez nenhuma compra." />
                 ) : (
-                  compras.map((compra) => {
+                  compras
+                  .filter((compra) => {
+                    // Filtra pedidos fantasmas: produto nulo ou valor zerado
+                    if (!compra.produtos || !compra.produtos.nome) return false;
+                    if (!compra.valor || Number(compra.valor) <= 0) return false;
+                    return true;
+                  })
+                  .map((compra) => {
                     const dataFormatada = new Date(compra.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
                     const isPago = compra.status_pagamento === 'pago';
                     const produtoNome = compra.produtos?.nome || 'Produto Indisponível';
