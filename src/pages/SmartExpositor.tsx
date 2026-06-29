@@ -906,6 +906,7 @@ const SmartExpositorPage = () => {
   const [config, setConfig] = useState<ExpositorConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
 
   // Auth state
   const [user, setUser] = useState<any>(null);
@@ -1084,16 +1085,9 @@ const SmartExpositorPage = () => {
     );
   }
 
+  // On fetch error: log it but render gracefully (never show white screen)
   if (error) {
-    return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-8 text-center">
-        <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-4">
-          <X className="text-red-500" size={32} />
-        </div>
-        <h3 className="text-gray-900 font-bold text-lg mb-2">Erro ao carregar</h3>
-        <p className="text-red-500 text-sm">{error}</p>
-      </div>
-    );
+    console.error('[SmartExpositor] Fetch error (non-fatal):', error);
   }
 
   // Config-based access rules
@@ -1139,8 +1133,6 @@ const SmartExpositorPage = () => {
   const hasLogo = !!config?.logo_url;
   const featuredProducts = products.filter(p => p.destaque);
   const regularProducts = products.filter(p => !p.destaque);
-
-  const [selectedProduct, setSelectedProduct] = React.useState<StoreProduct | null>(null);
 
   const getQty = (productId: string) => items.find(i => i.id === productId)?.quantity || 0;
 
@@ -1357,6 +1349,16 @@ const SmartExpositorPage = () => {
           </>
         )}
       </AnimatePresence>
+
+      {/* ── Non-blocking Error Banner ─────────────────── */}
+      {error && (
+        <div className="mx-4 mt-3 mb-1 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3">
+          <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+          <p className="text-amber-800 text-xs font-medium flex-1">
+            Alguns dados não puderam ser carregados. Exibindo o que está disponível.
+          </p>
+        </div>
+      )}
 
       {/* ── Featured products ─────────────────────────── */}
       {featuredProducts.length > 0 && (
