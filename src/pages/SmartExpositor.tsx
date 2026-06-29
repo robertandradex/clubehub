@@ -99,7 +99,11 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
   const outOfStock = product.quantidade_estoque <= 0;
 
   const handleAdd = () => {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
+    try {
+      if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(50);
+      }
+    } catch (e) {}
     onAdd();
   };
 
@@ -560,6 +564,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
   onPaymentApproved: () => void;
 }) => {
   const { items, totalPrice, clearCart, removeItem } = useCart();
+  const safeTotalPrice = typeof totalPrice === 'function' ? (totalPrice as Function)() : (totalPrice || 0);
   const [step, setStep] = useState<'summary' | 'generating' | 'qrcode' | 'expired' | 'error'>('summary');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -757,7 +762,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
             <div className="border-t pt-4">
               <div className="flex justify-between items-center mb-4">
                 <span className="text-gray-500 text-sm">Total do pedido</span>
-                <span className="text-2xl font-black text-gray-900">R$ {totalPrice().toFixed(2)}</span>
+                <span className="text-2xl font-black text-gray-900">R$ {Number(safeTotalPrice).toFixed(2)}</span>
               </div>
               <button
                 onClick={handleGeneratePix}
@@ -765,7 +770,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
                 className="w-full text-white py-4 rounded-2xl font-bold text-base active:scale-[0.98] transition-transform shadow-lg flex items-center justify-center gap-2 disabled:opacity-60"
                 style={{ backgroundColor: BRAND }}
               >
-                <QrCode className="w-5 h-5" /> Confirmar Pedido — R$ {totalPrice().toFixed(2)}
+                <QrCode className="w-5 h-5" /> Confirmar Pedido — R$ {Number(safeTotalPrice).toFixed(2)}
               </button>
             </div>
           </div>
@@ -807,7 +812,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
             </div>
 
             <p className="text-2xl font-black text-gray-900 mb-5">
-              R$ {totalPrice().toFixed(2)}
+              R$ {Number(safeTotalPrice).toFixed(2)}
             </p>
 
             {/* Botão Copiar — Verde Sucesso */}
@@ -889,6 +894,8 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
 const SmartExpositorPage = () => {
   const { expId } = useParams({ from: '/e/$expId' });
   const { items, addItem, totalItems, totalPrice } = useCart();
+  const safeTotalItems = typeof totalItems === 'function' ? (totalItems as Function)() : (totalItems || 0);
+  const safeTotalPrice = typeof totalPrice === 'function' ? (totalPrice as Function)() : (totalPrice || 0);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [showPaymentSuccess, setShowPaymentSuccess] = useState(false);
@@ -1410,7 +1417,7 @@ const SmartExpositorPage = () => {
       <AnimatePresence>
         {items.length > 0 && !isCheckoutOpen && (
           <motion.div
-            key={totalItems()}
+            key={safeTotalItems}
             initial={{ y: 100, opacity: 0 }}
             animate={{ y: 0, opacity: 1, scale: [1, 1.03, 1] }}
             exit={{ y: 100, opacity: 0 }}
@@ -1424,12 +1431,12 @@ const SmartExpositorPage = () => {
             >
               {/* Qtd */}
               <div className="bg-black/20 px-2.5 py-1 rounded-lg text-sm font-bold mr-3 shrink-0">
-                {totalItems()}
+                {safeTotalItems}
               </div>
               {/* Label central */}
               <span className="flex-1 text-center font-semibold text-sm">Ver sacola</span>
               {/* Total */}
-              <span className="font-bold text-sm shrink-0">R$ {totalPrice().toFixed(2)}</span>
+              <span className="font-bold text-sm shrink-0">R$ {Number(safeTotalPrice).toFixed(2)}</span>
             </button>
           </motion.div>
         )}
@@ -1488,7 +1495,11 @@ const ProductCard = ({ product, isAssociado, onAdd, onRemove, qty, onOpenDetail,
   const outOfStock = product.quantidade_estoque <= 0;
 
   const triggerHaptic = () => {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
+    try {
+      if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(50);
+      }
+    } catch (e) {}
   };
 
   const handleAdd = (e: React.MouseEvent) => {
