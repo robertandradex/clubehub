@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from '@tanstack/react-router';
 import { 
@@ -17,6 +17,10 @@ import {
   Settings,
   Crown,
   Unlock,
+  Search,
+  X,
+  History,
+  ChevronDown,
 } from 'lucide-react';
 import ProductsModule from '@/components/admin/ProductsModule';
 import ConfigModule from '@/components/admin/ConfigModule';
@@ -194,6 +198,14 @@ const AdminPanel = () => {
   });
   const [lastSales, setLastSales] = useState<Venda[]>([]);
   const [loading, setLoading] = useState(true);
+  // ── Histórico Completo de Vendas
+  const [isAllSalesOpen, setIsAllSalesOpen] = useState(false);
+  const [allSales, setAllSales] = useState<Venda[]>([]);
+  const [allSalesLoading, setAllSalesLoading] = useState(false);
+  const [salesSearchTerm, setSalesSearchTerm] = useState('');
+  const [salesStatusFilter, setSalesStatusFilter] = useState<'todos' | 'aprovado' | 'cancelado' | 'pendente'>('todos');
+  const [salesPage, setSalesPage] = useState(0);
+  const SALES_PAGE_SIZE = 50;
   const navigate = useNavigate();
 
   const selectedExpositorId = useAdminStore((s) => s.selectedExpositorId);
@@ -224,6 +236,38 @@ const AdminPanel = () => {
     } catch (error: any) {
       toast.error('Erro ao sair: ' + error.message);
     }
+  };
+
+  // ── Fetch all sales (sem limite) ───────────────────────────
+  const fetchAllSales = useCallback(async () => {
+    if (allSalesLoading) return;
+    setAllSalesLoading(true);
+    try {
+      let query = supabase
+        .from('vendas')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (effectiveExpositorId) {
+        query = query.eq('expositor_id', effectiveExpositorId);
+      }
+
+      const { data, error } = await query;
+      if (error) throw error;
+      setAllSales(data || []);
+    } catch (err: any) {
+      toast.error('Erro ao carregar histórico: ' + err.message);
+    } finally {
+      setAllSalesLoading(false);
+    }
+  }, [effectiveExpositorId, allSalesLoading]);
+
+  const handleOpenAllSales = () => {
+    setSalesPage(0);
+    setSalesSearchTerm('');
+    setSalesStatusFilter('todos');
+    setIsAllSalesOpen(true);
+    fetchAllSales();
   };
 
   const handleTabChange = (tab: string) => {
@@ -475,7 +519,13 @@ const AdminPanel = () => {
               <div className="bg-[#1E293B] rounded-2xl border border-slate-700 shadow-xl overflow-hidden">
                 <div className="p-4 md:p-6 border-b border-slate-700 flex items-center justify-between">
                   <h3 className="text-lg md:text-xl font-semibold text-white">Últimas Vendas</h3>
-                  <button className="text-sm text-blue-400 hover:text-blue-300 transition-colors">Ver tudo</button>
+                  <button
+                    onClick={handleOpenAllSales}
+                    className="text-sm text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1.5 font-medium"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    Ver histórico completo
+                  </button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left min-w-full md:min-w-[500px]">
@@ -585,6 +635,184 @@ const AdminPanel = () => {
           )}
         </main>
       </div>
+      {/* ── Histórico Completo de Vendas ────────────────────── */}
+      <Sheet open={isAllSalesOpen} onOpenChange={setIsAllSalesOpen}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-4xl bg-[#0F172A] border-slate-700 text-slate-100 p-0 flex flex-col"
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700 shrink-0">
+            <div>
+              <SheetTitle className="text-white font-bold text-xl flex items-center gap-2">
+                <History className="w-5 h-5 text-blue-400" />
+                Histórico Completo de Vendas
+              </SheetTitle>
+              <p className="text-slate-400 text-sm mt-0.5">
+                {allSales.length} registro{allSales.length !== 1 ? 's' : ''} encontrado{allSales.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+            <button
+              onClick={() => setIsAllSalesOpen(false)}
+              className="p-2 rounded-lg hover:bg-slate-800 transition-colors text-slate-400 hover:text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Filters */}
+          <div className="px-6 py-3 border-b border-slate-700/50 flex flex-col sm:flex-row gap-3 shrink-0">
+            {/* Search */}
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+              <input
+                type="text"
+                placeholder="Buscar por ID..."
+                value={salesSearchTerm}
+                onChange={(e) => { setSalesSearchTerm(e.target.value); setSalesPage(0); }}
+                className="w-full pl-9 pr-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30"
+              />
+            </div>
+            {/* Status filter */}
+            <select
+              value={salesStatusFilter}
+              onChange={(e) => { setSalesStatusFilter(e.target.value as any); setSalesPage(0); }}
+              className="bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-blue-500 cursor-pointer"
+            >
+              <option value="todos">Todos os status</option>
+              <option value="aprovado">Aprovado</option>
+              <option value="pendente">Pendente</option>
+              <option value="cancelado">Cancelado</option>
+              <option value="abertura">Abertura Admin</option>
+            </select>
+          </div>
+
+          {/* Table */}
+          <div className="flex-1 overflow-auto">
+            {allSalesLoading ? (
+              <div className="flex flex-col items-center justify-center h-64 gap-3">
+                <div className="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                <p className="text-slate-400 text-sm">Carregando histórico...</p>
+              </div>
+            ) : (() => {
+              const filtered = allSales.filter(v => {
+                const matchSearch = !salesSearchTerm || v.id.toLowerCase().includes(salesSearchTerm.toLowerCase());
+                const matchStatus =
+                  salesStatusFilter === 'todos' ? true :
+                  salesStatusFilter === 'abertura' ? v.valor === 0 :
+                  salesStatusFilter === 'aprovado' ? (v.status_pagamento === 'aprovado' || v.status_pagamento === 'pago') && v.valor !== 0 :
+                  salesStatusFilter === 'cancelado' ? v.status_pagamento === 'cancelado' && v.valor !== 0 :
+                  v.status_pagamento === 'pendente' && v.valor !== 0;
+                return matchSearch && matchStatus;
+              });
+              const paginated = filtered.slice(0, (salesPage + 1) * SALES_PAGE_SIZE);
+              const hasMore = filtered.length > paginated.length;
+
+              if (filtered.length === 0) return (
+                <div className="flex flex-col items-center justify-center h-64 gap-3">
+                  <ShoppingCart className="w-12 h-12 text-slate-600" />
+                  <p className="text-slate-400">Nenhuma venda encontrada com os filtros aplicados.</p>
+                </div>
+              );
+
+              return (
+                <>
+                  <table className="w-full text-left">
+                    <thead className="bg-slate-800/60 sticky top-0 z-10">
+                      <tr className="text-slate-400 text-xs uppercase tracking-wider">
+                        <th className="px-6 py-3 font-semibold">Data</th>
+                        <th className="px-6 py-3 font-semibold">Valor</th>
+                        <th className="px-6 py-3 font-semibold">Status</th>
+                        <th className="px-6 py-3 font-semibold text-right">ID</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-700/40">
+                      {paginated.map((venda) => (
+                        <tr key={venda.id} className="hover:bg-slate-800/30 transition-colors">
+                          {/* Data */}
+                          <td className="px-6 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                              <span className="text-slate-300 text-sm whitespace-nowrap">
+                                {format(
+                                  new Date(venda.created_at.endsWith('Z') || venda.created_at.includes('+') ? venda.created_at : venda.created_at + 'Z'),
+                                  'dd/MM/yyyy HH:mm',
+                                  { locale: ptBR }
+                                )}
+                              </span>
+                            </div>
+                          </td>
+                          {/* Valor */}
+                          <td className="px-6 py-3.5">
+                            <span className="font-semibold text-white text-sm whitespace-nowrap">
+                              {venda.valor === 0
+                                ? '—'
+                                : `R$ ${Number(venda.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                            </span>
+                          </td>
+                          {/* Status */}
+                          <td className="px-6 py-3.5">
+                            {venda.valor === 0 ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap bg-slate-500/10 text-slate-400 border-slate-500/20 flex items-center gap-1 w-max">
+                                <Unlock className="w-3 h-3" /> Abertura Admin
+                              </span>
+                            ) : (
+                              <span className={cn(
+                                'px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap inline-flex items-center w-max',
+                                venda.status_pagamento === 'aprovado' || venda.status_pagamento === 'pago'
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : venda.status_pagamento === 'cancelado'
+                                  ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              )}>
+                                {venda.status_pagamento === 'aprovado' || venda.status_pagamento === 'pago'
+                                  ? 'Aprovado'
+                                  : venda.status_pagamento === 'cancelado'
+                                  ? 'Cancelado'
+                                  : 'Pendente'}
+                              </span>
+                            )}
+                          </td>
+                          {/* ID */}
+                          <td className="px-6 py-3.5 text-right">
+                            <span className="text-slate-500 text-[11px] font-mono">#{venda.id.slice(0, 8)}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {hasMore && (
+                    <div className="flex justify-center py-4">
+                      <button
+                        onClick={() => setSalesPage(p => p + 1)}
+                        className="flex items-center gap-2 px-5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-300 font-medium transition-colors"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                        Carregar mais ({filtered.length - paginated.length} restantes)
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+
+          {/* Footer summary */}
+          {!allSalesLoading && allSales.length > 0 && (
+            <div className="px-6 py-3 border-t border-slate-700 bg-slate-800/30 shrink-0 flex items-center justify-between">
+              <span className="text-slate-400 text-xs">
+                Faturamento total (aprovados):
+              </span>
+              <span className="text-emerald-400 font-bold text-sm">
+                R$ {allSales
+                  .filter(v => (v.status_pagamento === 'aprovado' || v.status_pagamento === 'pago') && v.valor !== 0)
+                  .reduce((acc, v) => acc + Number(v.valor), 0)
+                  .toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };
