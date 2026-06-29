@@ -94,9 +94,9 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
   onClose: () => void;
 }) => {
   if (!product) return null;
-  const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
-  const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
-  const outOfStock = product.quantidade_estoque <= 0;
+  const hasDiscount = isAssociado && product?.preco_associado && product?.preco_associado < product?.preco;
+  const displayPrice = hasDiscount ? product?.preco_associado! : product?.preco;
+  const outOfStock = (product?.quantidade_estoque || 0) <= 0;
 
   const handleAdd = () => {
     try {
@@ -120,8 +120,8 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
 
       {/* Image */}
       <div className="relative w-full aspect-square bg-gray-50 max-h-72 overflow-hidden">
-        {product.imagem_url ? (
-          <img src={product.imagem_url} alt={product.nome} className={cn("w-full h-full object-cover", outOfStock && "grayscale opacity-60")} />
+        {product?.imagem_url ? (
+          <img src={product.imagem_url} alt={product?.nome || ''} className={cn("w-full h-full object-cover", outOfStock && "grayscale opacity-60")} />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
             <Package className="w-16 h-16 text-slate-300 opacity-40" />
@@ -132,7 +132,7 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
         </button>
         {/* Badges */}
         <div className="absolute top-3 left-3 flex flex-col gap-1">
-          {product.destaque && (
+          {product?.destaque && (
             <span className="bg-amber-400 text-amber-900 text-[9px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1">
               <Star className="w-2.5 h-2.5 fill-amber-900" /> Destaque
             </span>
@@ -151,17 +151,17 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
       </div>
 
       <div className="p-5 pb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-1 leading-tight">{product.nome}</h2>
-        {product.descricao && (
+        <h2 className="text-xl font-bold text-gray-900 mb-1 leading-tight">{product?.nome}</h2>
+        {product?.descricao && (
           <p className="text-sm text-gray-500 leading-relaxed mb-4">{product.descricao}</p>
         )}
 
         <div className="flex items-end gap-2 mb-6">
           {hasDiscount && (
-            <span className="text-sm text-gray-400 line-through">R$ {Number(product.preco).toFixed(2)}</span>
+            <span className="text-sm text-gray-400 line-through">R$ {Number(product?.preco || 0).toFixed(2)}</span>
           )}
           <span className={cn("text-2xl font-black", hasDiscount ? "text-purple-600" : "text-gray-900")}>
-            R$ {Number(displayPrice).toFixed(2)}
+            R$ {Number(displayPrice || 0).toFixed(2)}
           </span>
         </div>
 
@@ -1349,9 +1349,9 @@ const SmartExpositorPage = () => {
             <ProductDetailSheet
               product={selectedProduct}
               isAssociado={isAssociado}
-              qty={getQty(selectedProduct.id)}
-              onAdd={() => handleAddToCart(selectedProduct)}
-              onRemove={() => useCart.getState().removeItem(selectedProduct.id)}
+              qty={selectedProduct?.id ? getQty(selectedProduct.id) : 0}
+              onAdd={() => selectedProduct?.id && handleAddToCart(selectedProduct)}
+              onRemove={() => selectedProduct?.id && useCart.getState().removeItem(selectedProduct.id)}
               onClose={() => setSelectedProduct(null)}
             />
           </>
@@ -1490,9 +1490,9 @@ const ProductCard = ({ product, isAssociado, onAdd, onRemove, qty, onOpenDetail,
   onOpenDetail: () => void;
   featured?: boolean;
 }) => {
-  const hasDiscount = isAssociado && product.preco_associado && product.preco_associado < product.preco;
-  const displayPrice = hasDiscount ? product.preco_associado! : product.preco;
-  const outOfStock = product.quantidade_estoque <= 0;
+  const hasDiscount = isAssociado && product?.preco_associado && product?.preco_associado < product?.preco;
+  const displayPrice = hasDiscount ? product?.preco_associado! : product?.preco;
+  const outOfStock = (product?.quantidade_estoque || 0) <= 0;
 
   const triggerHaptic = () => {
     try {
@@ -1533,10 +1533,10 @@ const ProductCard = ({ product, isAssociado, onAdd, onRemove, qty, onOpenDetail,
           featured ? "h-36" : "aspect-square"
         )}
       >
-        {product.imagem_url ? (
+        {product?.imagem_url ? (
           <img 
             src={product.imagem_url} 
-            alt={product.nome} 
+            alt={product?.nome || ''} 
             className={cn("w-full h-full object-cover transition-all", outOfStock && "grayscale")} 
           />
         ) : (
