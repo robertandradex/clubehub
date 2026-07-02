@@ -165,12 +165,15 @@ export default async function handler(req: Request) {
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // ── 6. Atualiza o status da venda ─────────────────────────────────────
+    // ── 6. Atualiza o status da venda e salva o payload completo do MP ───
     const novoStatus = mpStatus === 'approved' ? 'aprovado' : 'cancelado';
 
     const { error } = await supabase
       .from('vendas')
-      .update({ status_pagamento: novoStatus })
+      .update({
+        status_pagamento: novoStatus,
+        dados_mp: payment,          // JSON completo da API MP (inclui nome do pagador, CPF, chave Pix, etc.)
+      })
       .eq('id', vendaId);
 
     if (error) {
