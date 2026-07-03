@@ -83,12 +83,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Clubehub – Seu ponto de venda inteligente" },
       { property: "og:description", content: "Transforme qualquer móvel num ponto de venda autônomo com IoT. Controle pelo celular, aceita PIX e abre a porta automaticamente." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Clubehub" },
       { name: "twitter:title", content: "Clubehub – Seu ponto de venda inteligente" },
       { name: "twitter:description", content: "Transforme qualquer móvel num ponto de venda autônomo com IoT. Controle pelo celular, aceita PIX e abre a porta automaticamente." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8c92633c-a0f5-4fd4-a239-38021878a3c9/id-preview-75005c46--fe6c1833-0abf-4ff7-9f01-4061ff5b557b.lovable.app-1780713260193.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/8c92633c-a0f5-4fd4-a239-38021878a3c9/id-preview-75005c46--fe6c1833-0abf-4ff7-9f01-4061ff5b557b.lovable.app-1780713260193.png" },
+      { property: "og:image", content: "https://clubehub.vercel.app/capa-clubehub.jfif" },
+      { name: "twitter:image", content: "https://clubehub.vercel.app/capa-clubehub.jfif" },
     ],
     links: [
       {
