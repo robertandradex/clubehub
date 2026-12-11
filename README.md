@@ -1,6 +1,6 @@
 # ClubeHub
 
-Plataforma full-stack e IoT para **pontos de venda autônomos (Smart Vending Machines)**. Transforma geladeiras, armários ou expositores físicos com fechadura elétrica em pontos de venda controlados pelo celular — com vitrine por QR Code, pagamento via **Pix (Mercado Pago)**, validação criptográfica de webhooks e destravamento automático da porta via **ESP32 + MQTT**.
+Plataforma full-stack e IoT para **pontos de venda autônomos (Smart Vending Machines)**. Transforma geladeiras, armários ou expositores físicos com fechadura elétrica em pontos de venda controlados pelo celular — com vitrine por QR Code, pagamento via **Pix (Mercado Pago)**, validação criptográfica de webhooks e destravamento automático da porta via **ESP32**.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
@@ -47,7 +47,7 @@ flowchart LR
     D -->|"Validação HMAC SHA-256"| D
     D -->|"Atualiza status na tabela vendas"| E["Supabase (PostgreSQL)"]
     B -.->|"Polling a cada 3s"| E
-    E -->|"Evento aprovado / Broker MQTT"| F["ESP32 (Máquina de Estados)"]
+    E -->|"Pagamento aprovado"| F["ESP32 (Máquina de Estados)"]
     F -->|"Aciona relé"| G["Fechadura Elétrica Liberada"]
 ```
 
@@ -55,7 +55,7 @@ flowchart LR
 - **Validação HMAC SHA-256 em Edge Runtime:** o webhook [`api/webhooks/mercadopago.ts`](api/webhooks/mercadopago.ts) verifica o header `x-signature` do Mercado Pago usando `SubtleCrypto` com comparação em tempo constante (proteção contra timing attacks e injeção de eventos).
 - **Expiração determinística de Pix em fuso horário local (`-03:00`):** cálculo explícito de data/hora de expiração em [`src/lib/api/checkout.ts`](src/lib/api/checkout.ts) para conformidade com o formato exigido pela API do Mercado Pago, sincronizado com cronômetro regressivo de 10 minutos e polling assíncrono na interface.
 - **RBAC multi-máquina no Painel Admin:** separação de permissões (`superadmin`, `admin` local/franqueado e `cliente`), travando automaticamente o contexto de consultas e ações ao expositor vinculado ao administrador local.
-- **Integração Hardware não-bloqueante:** o firmware ESP32 opera com máquina de estados via `millis()` e heartbeat MQTT contínuo, evitando perda de comandos durante a janela de porta aberta.
+- **Integração Hardware não-bloqueante:** o firmware ESP32 opera com máquina de estados via `millis()` e consulta HTTP ao servidor a cada 1 segundo, evitando perda de comandos durante a janela de porta aberta.
 
 ---
 
@@ -87,7 +87,7 @@ flowchart LR
 | **Estado & Formulários** | Zustand, React Hook Form, Zod |
 | **Backend & Banco** | Supabase (PostgreSQL, Auth, Storage), TanStack Server Functions, Vercel Edge Functions |
 | **Pagamentos** | API Pix do Mercado Pago (Checkout Transparente + Webhooks HMAC) |
-| **IoT / Hardware** | ESP32 + MQTT (integração com fechadura elétrica) |
+| **IoT / Hardware** | ESP32 + HTTP/Telegram (integração com fechadura elétrica) |
 
 ---
 
@@ -99,6 +99,10 @@ clubehub/
 │   └── webhooks/
 │       ├── mercadopago.ts        # Edge Function: validação HMAC + atualização de vendas
 │       └── infinitepay.ts        # Webhook legado
+├── firmware/                     # Código do ESP32 e lista de peças do expositor
+│   ├── README.md                 # Lista de peças, ligações e configuração
+│   └── esp32_clubhub/
+│       └── esp32_clubhub.ino     # Sketch do ESP32 (Wi-Fi, Telegram, consulta ao servidor)
 ├── public/                       # Assets públicos (favicon, imagem OG)
 ├── src/
 │   ├── components/
