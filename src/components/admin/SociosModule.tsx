@@ -71,7 +71,7 @@ const SociosModule = () => {
         .order('role');
 
       if (error) throw error;
-      setProfiles(data || []);
+      setProfiles((data as unknown as ProfileRow[]) || []);
     } catch (error: any) {
       toast.error('Erro ao carregar usuários: ' + error.message);
     } finally {

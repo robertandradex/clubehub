@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase, isDemoModeActive } from '@/lib/supabase';
 import { useNavigate } from '@tanstack/react-router';
 import { 
   LayoutDashboard, 
@@ -131,17 +131,28 @@ const SidebarNav = ({
   onTabChange,
   onLogout,
   menuItems,
+  userName,
+  userEmail,
+  isDemo,
 }: {
   activeTab: string;
   onTabChange: (tab: string) => void;
   onLogout: () => void;
   menuItems: { name: string; icon: React.ElementType }[];
+  userName: string;
+  userEmail: string;
+  isDemo: boolean;
 }) => (
   <>
-    <div className="p-6">
+    <div className="p-6 flex items-center justify-between gap-2">
       <h1 className="text-xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-        Smart Admin
+        ClubeHub Admin
       </h1>
+      {isDemo && (
+        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          Demo
+        </span>
+      )}
     </div>
 
     {/* Context Switcher */}
@@ -170,10 +181,12 @@ const SidebarNav = ({
 
     <div className="p-4 border-t border-slate-700 space-y-4">
       <div className="flex items-center gap-3 px-2">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600" />
+        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shrink-0">
+          {userName.charAt(0).toUpperCase()}
+        </div>
         <div className="flex-1 overflow-hidden">
-          <p className="text-sm font-medium truncate">Administrador</p>
-          <p className="text-xs text-slate-500 truncate">admin@smart.com</p>
+          <p className="text-sm font-medium truncate">{userName}</p>
+          <p className="text-xs text-slate-500 truncate">{userEmail}</p>
         </div>
       </div>
       
@@ -203,8 +216,11 @@ const AdminPanel = () => {
   const [allSales, setAllSales] = useState<Venda[]>([]);
   const [allSalesLoading, setAllSalesLoading] = useState(false);
   const [salesSearchTerm, setSalesSearchTerm] = useState('');
-  const [salesStatusFilter, setSalesStatusFilter] = useState<'todos' | 'aprovado' | 'cancelado' | 'pendente'>('todos');
+  const [salesStatusFilter, setSalesStatusFilter] = useState<'todos' | 'aprovado' | 'cancelado' | 'pendente' | 'abertura'>('todos');
   const [salesPage, setSalesPage] = useState(0);
+  const [userName, setUserName] = useState('Administrador');
+  const [userEmail, setUserEmail] = useState('');
+  const [isDemo, setIsDemo] = useState(false);
   const SALES_PAGE_SIZE = 50;
   const navigate = useNavigate();
 
@@ -231,6 +247,9 @@ const AdminPanel = () => {
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
+      setUserRole(null);
+      setUserExpositorId(null);
+      setSelectedExpositorId(null);
       toast.success('Até logo!');
       navigate({ to: '/login' });
     } catch (error: any) {
@@ -280,23 +299,31 @@ const AdminPanel = () => {
     const fetchUserProfile = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) return;
+        if (!session?.user) {
+          navigate({ to: '/login' });
+          return;
+        }
+
+        setIsDemo(isDemoModeActive());
+        setUserEmail(session.user.email || '');
 
         const { data, error } = await supabase
           .from('profiles')
-          .select('role, expositor_id')
+          .select('nome, role, expositor_id')
           .eq('id', session.user.id)
           .single();
 
         if (error) {
           // profiles table may not exist yet — fallback to 'superadmin' for dev
           console.warn('Tabela profiles não encontrada ou sem registro. Usando role "superadmin" como fallback.', error.message);
+          setUserName(session.user.user_metadata?.nome || 'Administrador');
           setUserRole('superadmin');
           return;
         }
 
         const role = data?.role || 'cliente';
         const expositorId = data?.expositor_id || null;
+        setUserName(data?.nome || session.user.user_metadata?.nome || 'Administrador');
 
         // 🚫 Route Guard: kick clients out immediately
         if (role === 'cliente' || (!role)) {
@@ -312,6 +339,8 @@ const AdminPanel = () => {
         // 🔒 Regra de Ouro: auto-lock context for admins (franqueados)
         if (role === 'admin' && expositorId) {
           setSelectedExpositorId(expositorId);
+        } else if (role === 'superadmin') {
+          setSelectedExpositorId(null);
         }
       } catch (error) {
         console.error('Erro ao buscar perfil:', error);
@@ -417,6 +446,9 @@ const AdminPanel = () => {
           onTabChange={handleTabChange}
           onLogout={handleLogout}
           menuItems={menuItems}
+          userName={userName}
+          userEmail={userEmail}
+          isDemo={isDemo}
         />
       </aside>
 
@@ -434,6 +466,9 @@ const AdminPanel = () => {
             onTabChange={handleTabChange}
             onLogout={handleLogout}
             menuItems={menuItems}
+            userName={userName}
+            userEmail={userEmail}
+            isDemo={isDemo}
           />
         </SheetContent>
       </Sheet>

@@ -101,26 +101,19 @@ export default async function handler(req: Request) {
       return new Response('OK', { status: 200 });
     }
 
-    // ── 3. Leitura robusta do Token (com logs de debug e fallback) ─────────
+    // ── 3. Leitura robusta do Token ───────────────────────────────────────
     const _g = (globalThis as any).__env ?? {};
     const _im = (typeof import.meta !== 'undefined' ? (import.meta as any).env : null) ?? {};
 
-    const rawEnvToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-    const globalToken = _g.MERCADOPAGO_ACCESS_TOKEN;
-    const metaToken   = _im.MERCADOPAGO_ACCESS_TOKEN;
-    const fallbackTestToken = 'TEST-SEU_TOKEN_AQUI';
-
-    const mpToken = (rawEnvToken || globalToken || metaToken || fallbackTestToken).trim();
-
-    console.log('[MP Webhook] Resolvendo Token de Acesso. Fontes:', {
-      process_env: rawEnvToken ? `${rawEnvToken.slice(0, 12)}...` : 'AUSENTE',
-      globalThis: globalToken ? `${globalToken.slice(0, 12)}...` : 'AUSENTE',
-      import_meta: metaToken ? `${metaToken.slice(0, 12)}...` : 'AUSENTE',
-      token_final_usado: mpToken ? `${mpToken.slice(0, 12)}...` : 'VAZIO'
-    });
+    const mpToken = (
+      process.env.MERCADOPAGO_ACCESS_TOKEN ||
+      _g.MERCADOPAGO_ACCESS_TOKEN ||
+      _im.MERCADOPAGO_ACCESS_TOKEN ||
+      ''
+    ).trim();
 
     if (!mpToken) {
-      console.error('[MP Webhook] MERCADOPAGO_ACCESS_TOKEN não configurado em nenhuma fonte de ambiente.');
+      console.error('[MP Webhook] MERCADOPAGO_ACCESS_TOKEN não configurado.');
       return new Response('Configuração incompleta', { status: 500 });
     }
 

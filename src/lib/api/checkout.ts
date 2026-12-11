@@ -256,29 +256,20 @@ export const createMercadoPagoPix = createServerFn({ method: 'POST' })
     // ── Leitura robusta de envs (múltiplas fontes) ───────────────────────
     // Nitro/Vite pode fazer static-replacement de process.env.VAR_SEM_VITE_PREFIX
     // no bundle, substituindo por undefined mesmo que a var exista no runtime.
-    // Cadeia de fallback cobre todos os cenários conhecidos do stack:
+    // Cadeia de fallback cobre os cenários do runtime:
     //   1. process.env        — runtime Node/Nitro quando não inlinado pelo Vite
     //   2. globalThis.__env   — mecanismo interno do Nitro para runtime secrets
     //   3. import.meta.env    — vars VITE_* injetadas pelo Vite (client+server)
-    //   4. Token TEST literal  — fallback seguro para ambiente de desenvolvimento/teste
-    // .trim() protege contra espaços invisíveis de ctrl+c/ctrl+v no painel da Vercel.
+    // .trim() protege contra espaços invisíveis nas variáveis de ambiente.
     const _g  = (globalThis as any).__env ?? {};
     const _im = (typeof import.meta !== 'undefined' ? (import.meta as any).env : null) ?? {};
 
     const supabaseUrl    = (process.env.VITE_SUPABASE_URL          || _g.VITE_SUPABASE_URL          || _im.VITE_SUPABASE_URL          || '').trim();
     const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY  || _g.SUPABASE_SERVICE_ROLE_KEY  || _im.SUPABASE_SERVICE_ROLE_KEY  || '').trim();
-    const mpToken        = (process.env.MERCADOPAGO_ACCESS_TOKEN   || _g.MERCADOPAGO_ACCESS_TOKEN   || _im.MERCADOPAGO_ACCESS_TOKEN
-                           // Fallback explícito: token de TESTE — substitua pela env em produção
-                           || 'TEST-SEU_TOKEN_AQUI').trim();
+    const mpToken        = (process.env.MERCADOPAGO_ACCESS_TOKEN   || _g.MERCADOPAGO_ACCESS_TOKEN   || _im.MERCADOPAGO_ACCESS_TOKEN   || '').trim();
 
-    console.log('[createMercadoPagoPix] env check —',
-      'mpToken:', mpToken ? `${mpToken.slice(0, 12)}...` : 'AUSENTE',
-      '| supabaseUrl:', !!supabaseUrl,
-      '| serviceRoleKey:', !!serviceRoleKey,
-    );
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      console.error('[createMercadoPagoPix] Variáveis do Supabase ausentes.');
+    if (!supabaseUrl || !serviceRoleKey || !mpToken) {
+      console.error('[createMercadoPagoPix] Variáveis de ambiente obrigatórias ausentes.');
       return { error: 'Configuração do servidor incompleta.' };
     }
 

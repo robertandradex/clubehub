@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { useParams, Link } from '@tanstack/react-router';
-import { generateInfinitePayCheckout, verifyInfinitePayTransaction, createMercadoPagoPix } from '@/lib/api/checkout.server';
+import { verifyInfinitePayTransaction, createMercadoPagoPix } from '@/lib/api/checkout';
 import {
   Star,
   CheckCircle2,
@@ -28,8 +28,9 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart, Product } from '@/store/useCart';
 import { cn } from '@/lib/utils';
-import { supabase } from '@/lib/supabase';
+import { supabase, isDemoModeActive } from '@/lib/supabase';
 import { toast } from 'sonner';
+import QRCodeSVG from 'react-qr-code';
 
 // ── Types ────────────────────────────────────────────────
 interface ExpositorConfig {
@@ -571,6 +572,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
   const [qrCodeBase64, setQrCodeBase64] = useState('');
   const [qrCode, setQrCode] = useState('');
   const [vendaId, setVendaId] = useState('');
+  const [isDemoPix, setIsDemoPix] = useState(false);
   const [copied, setCopied] = useState(false);
   const [timeLeft, setTimeLeft] = useState(600); // 10 minutos
   const pollingRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
@@ -633,6 +635,36 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
       setIsProcessing(true);
       setStep('generating');
 
+      if (isDemoModeActive()) {
+        const totalValor = parseFloat(
+          items.reduce((sum, item) => sum + item.preco * item.quantity, 0).toFixed(2),
+        );
+        const { data: venda, error: vendaError } = await supabase
+          .from('vendas')
+          .insert({
+            expositor_id: expositorId,
+            valor: totalValor,
+            status_pagamento: 'pendente',
+            usuario_id: userId ?? null,
+            produto_id: items[0]?.id ?? null,
+          })
+          .select('id')
+          .single();
+
+        if (vendaError || !venda) {
+          throw new Error('Não foi possível registrar o pedido de demonstração.');
+        }
+
+        const demoPayload = `00020126580014BR.GOV.BCB.PIX0136demo-clubehub-${venda.id.slice(0, 12)}5204000053039865405${totalValor.toFixed(2)}5802BR5908CLUBEHUB6008BRASILIA6304DEMO`;
+        setIsDemoPix(true);
+        setQrCodeBase64('');
+        setQrCode(demoPayload);
+        setVendaId(venda.id);
+        setStep('qrcode');
+        startPolling(venda.id);
+        return;
+      }
+
       const result = await createMercadoPagoPix({
         data: {
           expositor_id: expositorId,
@@ -650,6 +682,7 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
         throw new Error(result.error ?? 'Não foi possível gerar o Pix.');
       }
 
+      setIsDemoPix(false);
       setQrCodeBase64(result.qr_code_base64);
       setQrCode(result.qr_code);
       setVendaId(result.venda_id);
@@ -662,6 +695,18 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const handleSimulateDemoPayment = async () => {
+    if (!vendaId) return;
+    await supabase
+      .from('vendas')
+      .update({ status_pagamento: 'aprovado' })
+      .eq('id', vendaId);
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    clearCart();
+    onClose();
+    onPaymentApproved();
   };
 
   const handleCopy = async () => {
@@ -804,11 +849,15 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
 
             {/* QR Code — fundo branco puro, borda sutil */}
             <div className="bg-white border border-gray-200 rounded-2xl p-4 mb-4 shadow-sm">
-              <img
-                src={`data:image/png;base64,${qrCodeBase64}`}
-                alt="QR Code Pix"
-                className="w-52 h-52 rounded-xl"
-              />
+              {qrCodeBase64 ? (
+                <img
+                  src={`data:image/png;base64,${qrCodeBase64}`}
+                  alt="QR Code Pix"
+                  className="w-52 h-52 rounded-xl"
+                />
+              ) : (
+                <QRCodeSVG value={qrCode} size={208} bgColor="#ffffff" fgColor="#111827" />
+              )}
             </div>
 
             <p className="text-2xl font-black text-gray-900 mb-5">
@@ -818,13 +867,23 @@ const CheckoutModal = ({ isOpen, onClose, expositorId, userId, userPhone, onPaym
             {/* Botão Copiar — Verde Sucesso */}
             <button
               onClick={handleCopy}
-              className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-bold text-white active:scale-[0.98] transition-all mb-4"
+              className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-bold text-white active:scale-[0.98] transition-all mb-3"
               style={{ backgroundColor: copied ? '#16a34a' : '#22C55E' }}
             >
               {copied
                 ? <><Check className="w-5 h-5" /> Código copiado!</>
                 : <><Copy className="w-5 h-5" /> Copiar código Pix</>}
             </button>
+
+            {isDemoPix && (
+              <button
+                onClick={handleSimulateDemoPayment}
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 active:scale-[0.98] transition-all mb-4 text-sm"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                Simular Pagamento Aprovado (Demo)
+              </button>
+            )}
 
             {/* Polling status */}
             <div className="flex items-center gap-2 text-xs text-gray-400">
