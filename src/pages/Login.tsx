@@ -61,18 +61,20 @@ const LoginPage = () => {
               <Lock className="w-8 h-8 text-blue-500" />
             </div>
             <h1 className="text-2xl font-bold text-white">ClubeHub Admin</h1>
-            <p className="text-slate-400 mt-2 text-sm">
+            <p className="text-slate-300 mt-2 text-sm">
               Painel de gestão para matriz e franqueados
             </p>
           </div>
 
           <form onSubmit={handleLogin} className="p-8 space-y-5">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-400 flex items-center gap-2">
-                <Mail className="w-4 h-4" />
+              <label htmlFor="login-email" className="text-sm font-medium text-slate-300 flex items-center gap-2">
+                <Mail aria-hidden="true" className="w-4 h-4" />
                 E-mail
               </label>
               <input
+                id="login-email"
+                autoComplete="email"
                 required
                 type="email"
                 value={email}
@@ -83,11 +85,13 @@ const LoginPage = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-400 flex items-center gap-2">
-                <Lock className="w-4 h-4" />
+              <label htmlFor="login-senha" className="text-sm font-medium text-slate-300 flex items-center gap-2">
+                <Lock aria-hidden="true" className="w-4 h-4" />
                 Senha
               </label>
               <input
+                id="login-senha"
+                autoComplete="current-password"
                 required
                 type="password"
                 value={password}
@@ -112,6 +116,11 @@ const LoginPage = () => {
               )}
             </button>
           </form>
+          <nav aria-label="Documentos legais" className="flex justify-center gap-4 pb-6 text-sm">
+            <a href="/privacidade" className="text-slate-300 underline-offset-4 hover:underline">Privacidade</a>
+            <a href="/termos" className="text-slate-300 underline-offset-4 hover:underline">Termos</a>
+            <a href="/reembolso" className="text-slate-300 underline-offset-4 hover:underline">Reembolso</a>
+          </nav>
         </div>
 
       </div>

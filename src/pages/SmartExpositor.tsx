@@ -122,7 +122,7 @@ const ProductDetailSheet = ({ product, isAssociado, onAdd, onRemove, qty, onClos
       {/* Image */}
       <div className="relative w-full aspect-square bg-gray-50 max-h-72 overflow-hidden">
         {product?.imagem_url ? (
-          <img src={product.imagem_url} alt={product?.nome || ''} className={cn("w-full h-full object-cover", outOfStock && "grayscale opacity-60")} />
+          <img src={product.imagem_url} alt={product?.nome ? `Foto de ${product.nome}` : 'Foto do produto'} className={cn("w-full h-full object-cover", outOfStock && "grayscale opacity-60")} />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
             <Package className="w-16 h-16 text-slate-300 opacity-40" />
@@ -287,8 +287,8 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
     }
     if (mode === 'register') {
       if (!nome) { toast.error('Preencha o seu nome.'); return; }
-      if (!telefone || telefone.replace(/\D/g, '').length < 10) {
-        toast.error('Digite um WhatsApp válido (com DDD).');
+      if (telefone && telefone.replace(/\D/g, '').length < 10) {
+        toast.error('WhatsApp inválido. Corrija ou deixe o campo em branco.');
         return;
       }
       if (password !== confirmPassword) {
@@ -411,7 +411,7 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
                 >
                   <input
                     type="text"
-                    placeholder="Seu nome completo"
+                    aria-label="Seu nome completo" autoComplete="name" placeholder="Seu nome completo"
                     value={nome}
                     onChange={(e) => setNome(e.target.value)}
                     className={inputClass}
@@ -419,11 +419,10 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
                   />
                   <input
                     type="tel"
-                    placeholder="WhatsApp com DDD (ex: 61999999999)"
+                    aria-label="WhatsApp com DDD (opcional)" autoComplete="tel" placeholder="WhatsApp com DDD (opcional)"
                     value={telefone}
                     onChange={(e) => setTelefone(formatPhone(e.target.value))}
                     className={inputClass}
-                    required={mode === 'register'}
                   />
                 </motion.div>
               )}
@@ -431,7 +430,7 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
 
             <input
               type="email"
-              placeholder="Seu e-mail"
+              aria-label="Seu e-mail" autoComplete="email" placeholder="Seu e-mail"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className={inputClass}
@@ -439,7 +438,7 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
             />
             <input
               type="password"
-              placeholder="Sua senha (mínimo 6 caracteres)"
+              aria-label="Sua senha (mínimo 6 caracteres)" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} placeholder="Sua senha (mínimo 6 caracteres)"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}
@@ -457,7 +456,7 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
                 >
                   <input
                     type="password"
-                    placeholder="Confirme sua senha"
+                    aria-label="Confirme sua senha" autoComplete="new-password" placeholder="Confirme sua senha"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className={inputClass}
@@ -468,6 +467,14 @@ const AuthModal = ({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }
               )}
             </AnimatePresence>
 
+            {mode === 'register' && (
+              <p className="text-xs leading-relaxed text-gray-600">
+                Usamos nome e e-mail para criar sua conta e registrar compras. O WhatsApp é
+                opcional. Ao criar a conta, você concorda com os{' '}
+                <a href="/termos" className="font-semibold underline">Termos de Uso</a> e a{' '}
+                <a href="/privacidade" className="font-semibold underline">Política de Privacidade</a>.
+              </p>
+            )}
             <button
               type="submit"
               disabled={loading}
@@ -1224,7 +1231,7 @@ const SmartExpositorPage = () => {
             {/* Logo circular */}
             <div className="w-10 h-10 rounded-full bg-gray-50 border border-gray-100 overflow-hidden shrink-0">
               {hasLogo ? (
-                <img src={config!.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                <img src={config!.logo_url} alt="Logotipo do expositor" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
                   <Store className="text-gray-400 w-5 h-5" />
@@ -1545,7 +1552,7 @@ const ProductCard = ({ product, isAssociado, onAdd, onRemove, qty, onOpenDetail,
         {product?.imagem_url ? (
           <img 
             src={product.imagem_url} 
-            alt={product?.nome || ''} 
+            alt={product?.nome ? `Foto de ${product.nome}` : 'Foto do produto'} 
             className={cn("w-full h-full object-cover transition-all", outOfStock && "grayscale")} 
           />
         ) : (
