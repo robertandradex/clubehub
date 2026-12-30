@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { supabase, isDemoModeActive } from '@/lib/supabase';
+import { supabase, isAdminRole } from '@/lib/supabase';
 import { useNavigate } from '@tanstack/react-router';
 import { 
   LayoutDashboard, 
@@ -133,7 +133,6 @@ const SidebarNav = ({
   menuItems,
   userName,
   userEmail,
-  isDemo,
 }: {
   activeTab: string;
   onTabChange: (tab: string) => void;
@@ -141,18 +140,12 @@ const SidebarNav = ({
   menuItems: { name: string; icon: React.ElementType }[];
   userName: string;
   userEmail: string;
-  isDemo: boolean;
 }) => (
   <>
     <div className="p-6 flex items-center justify-between gap-2">
       <h1 className="text-xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
         ClubeHub Admin
       </h1>
-      {isDemo && (
-        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-          Demo
-        </span>
-      )}
     </div>
 
     {/* Context Switcher */}
@@ -220,7 +213,6 @@ const AdminPanel = () => {
   const [salesPage, setSalesPage] = useState(0);
   const [userName, setUserName] = useState('Administrador');
   const [userEmail, setUserEmail] = useState('');
-  const [isDemo, setIsDemo] = useState(false);
   const SALES_PAGE_SIZE = 50;
   const navigate = useNavigate();
 
@@ -304,7 +296,6 @@ const AdminPanel = () => {
           return;
         }
 
-        setIsDemo(isDemoModeActive());
         setUserEmail(session.user.email || '');
 
         const { data, error } = await supabase
@@ -314,10 +305,10 @@ const AdminPanel = () => {
           .single();
 
         if (error) {
-          // profiles table may not exist yet — fallback to 'superadmin' for dev
-          console.warn('Tabela profiles não encontrada ou sem registro. Usando role "superadmin" como fallback.', error.message);
-          setUserName(session.user.user_metadata?.nome || 'Administrador');
-          setUserRole('superadmin');
+          // Fail closed: no profile row / RLS denial means no admin access.
+          toast.error('Acesso negado. Área restrita à equipe.');
+          await supabase.auth.signOut();
+          navigate({ to: '/login' });
           return;
         }
 
@@ -325,8 +316,8 @@ const AdminPanel = () => {
         const expositorId = data?.expositor_id || null;
         setUserName(data?.nome || session.user.user_metadata?.nome || 'Administrador');
 
-        // 🚫 Route Guard: kick clients out immediately
-        if (role === 'cliente' || (!role)) {
+        // 🚫 Route Guard: only admin/superadmin may stay
+        if (!isAdminRole(role)) {
           toast.error('Acesso negado. Área restrita à equipe.');
           await supabase.auth.signOut();
           navigate({ to: '/login' });
@@ -344,8 +335,9 @@ const AdminPanel = () => {
         }
       } catch (error) {
         console.error('Erro ao buscar perfil:', error);
-        // Fallback to superadmin so the panel remains usable in dev
-        setUserRole('superadmin');
+        // Fail closed on any error.
+        await supabase.auth.signOut().catch(() => undefined);
+        navigate({ to: '/login' });
       }
     };
 
@@ -448,7 +440,6 @@ const AdminPanel = () => {
           menuItems={menuItems}
           userName={userName}
           userEmail={userEmail}
-          isDemo={isDemo}
         />
       </aside>
 
@@ -468,7 +459,6 @@ const AdminPanel = () => {
             menuItems={menuItems}
             userName={userName}
             userEmail={userEmail}
-            isDemo={isDemo}
           />
         </SheetContent>
       </Sheet>

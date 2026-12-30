@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import { DEMO_ACCOUNTS, type DemoAccount } from '@/lib/demoData';
+import { supabase, isAdminRole } from '@/lib/supabase';
 import { useNavigate } from '@tanstack/react-router';
-import { Lock, Mail, Loader2, ShieldCheck, Store, ArrowRight } from 'lucide-react';
+import { Lock, Mail, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const LoginPage = () => {
@@ -15,12 +14,23 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: loginEmail,
         password: loginPassword,
       });
 
       if (error) throw error;
+
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.user.id)
+        .single();
+
+      if (profileError || !isAdminRole(profile?.role)) {
+        await supabase.auth.signOut();
+        throw new Error('Acesso negado. Área restrita à equipe.');
+      }
 
       toast.success('Login realizado com sucesso!');
       navigate({ to: '/admin' });
@@ -41,11 +51,6 @@ const LoginPage = () => {
     await performLogin(email, password);
   };
 
-  const handleDemoLogin = async (account: DemoAccount) => {
-    setEmail(account.email);
-    setPassword(account.password);
-    await performLogin(account.email, account.password);
-  };
 
   return (
     <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4">
@@ -72,7 +77,7 @@ const LoginPage = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="franqueado1@gmail.com"
+                placeholder="seu@email.com"
                 className="w-full bg-[#0F172A] border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all"
               />
             </div>
@@ -109,62 +114,6 @@ const LoginPage = () => {
           </form>
         </div>
 
-        {/* Contas de demonstração */}
-        <div className="bg-[#1E293B]/80 border border-slate-700/80 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Contas de Demonstração
-            </span>
-            <span className="text-[11px] font-mono text-slate-500">
-              senha: <span className="text-slate-300">123456</span>
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {DEMO_ACCOUNTS.map((acc) => {
-              const isSuper = acc.role === 'superadmin';
-              return (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleDemoLogin(acc)}
-                  className="w-full text-left bg-[#0F172A]/80 hover:bg-[#0F172A] border border-slate-700/70 hover:border-blue-500/50 rounded-xl p-3 transition-all group disabled:opacity-50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={
-                          isSuper
-                            ? 'w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0'
-                            : 'w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0'
-                        }
-                      >
-                        {isSuper ? (
-                          <ShieldCheck className="w-4 h-4 text-amber-400" />
-                        ) : (
-                          <Store className="w-4 h-4 text-blue-400" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate">
-                          {acc.label}
-                        </p>
-                        <p className="text-xs font-mono text-slate-400 truncate">
-                          {acc.email}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all shrink-0" />
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-snug">
-                    {acc.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </div>
   );

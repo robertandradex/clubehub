@@ -17,22 +17,18 @@ Máquinas de vending tradicionais exigem aluguel mensal elevado e hardware propr
 
 ---
 
-## Modo Demonstração (Sem Necessidade de Banco Externo)
+## Acesso administrativo
 
-A aplicação possui uma camada de demonstração persistida em `localStorage` ([`src/lib/demoData.ts`](src/lib/demoData.ts) e [`src/lib/demoSupabase.ts`](src/lib/demoSupabase.ts)), permitindo testar todas as telas imediatamente sem configurar um projeto Supabase:
+O painel `/admin` exige login real no Supabase Auth e uma linha em
+`profiles` com `role` = `admin` ou `superadmin`. A validação acontece no
+servidor (`src/server.ts`) antes da renderização: sem sessão válida e role
+administrativa, `/admin` redireciona para `/login`. Não há contas de
+demonstração nem banco local de fallback.
 
-### Contas do Painel (`/login` → `/admin`)
-
-| Conta | Senha | Perfil (RBAC) | Escopo |
-| --- | --- | --- | --- |
-| `franqueado1@gmail.com` | `123456` | `superadmin` (Matriz) | Acesso completo: visão geral, seletor de máquinas, Produtos, Configurações, Associados, Máquinas e Sócios |
-| `franqueado2@gmail.com` | `123456` | `admin` (Franqueado) | Acesso travado à unidade **Expositor 02 — Condomínio Parque Verde** (`exp002`) |
-
-### Vitrines de Demonstração
-- `/e/exp001` — **FitLife Smart Store** (Academia FitLife)
-- `/e/exp002` — **Mini Mercado Parque Verde** (Condomínio Parque Verde)
-
-No modo demonstração, todas as ações são interativas (controle inline de estoque, drag-and-drop de ordenação, gestão de associados/convites, QR Code PDV, abertura remota e simulação de pagamento Pix na vitrine).
+As policies de Row Level Security ficam em
+[`supabase/rls.sql`](supabase/rls.sql) e devem ser aplicadas no SQL Editor
+do Supabase (inclui o bootstrap comentado para promover o dono a
+`superadmin`).
 
 ---
 
